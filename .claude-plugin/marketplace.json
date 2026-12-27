@@ -1,0 +1,17 @@
+{
+  "name": "teahouse",
+  "owner": {
+    "name": "Teodor Vecerdi"
+  },
+  "plugins": [
+    {
+      "name": "teahouse",
+      "description": "Lets Claude Code sessions, their subagents and you talk to each other while everybody is working",
+      "source": {
+        "source": "archive",
+        "url": "https://github.com/TeodorVecerdi/teahouse/releases/download/v0.1.0/teahouse.zip",
+        "sha256": "6698620b888ee0356083b751e234fe33a20a011dc6ea4816ac0a31c5b5012cf3"
+      }
+    }
+  ]
+}
