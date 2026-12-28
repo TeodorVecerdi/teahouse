@@ -676,16 +676,20 @@ export function drawTeahouse(on: On): void {
 
     const Lamp = ({ state, quiet }: Guest) => <Text color={LAMPS[state].color}>{quiet === true ? QUIET : LAMPS[state].sign}</Text>
 
-    /** A guest with its lamp: a tape in its colour while it can hear you, and only the name when it sleeps or has left. */
+    const isLit = ({ state }: Guest) => state === 'free' || state === 'working'
+
+    /**
+     * A guest with its lamp: a tape in its colour while it can hear you, and only the name when it sleeps or has left. A cell stands between a lamp
+     * and a tape, or the colour begins where the lamp ends, and a lamp that is drawn a little wide lies on it.
+     */
     const Person = ({ state, ...guest }: Guest) => {
       const lamp = Lamp({ state, ...guest })
       const called = guest.name === undefined ? shortly(calledOf({ state, ...guest }), UNNAMED) : oneLine(guest.name)
-      const isLit = state === 'free' || state === 'working'
       const plate =
         guest.name === undefined ? (
-          <Text italic dimColor={!isLit}>{` ${called} `}</Text>
-        ) : isLit ? (
-          Tape({ Text }, e.surface, guest.name)
+          <Text italic dimColor={!isLit({ state })}>{` ${called} `}</Text>
+        ) : isLit({ state }) ? (
+          <Text> {Tape({ Text }, e.surface, guest.name)}</Text>
         ) : (
           <Text dimColor>{` ${called} `}</Text>
         )
@@ -697,7 +701,7 @@ export function drawTeahouse(on: On): void {
       )
     }
 
-    const measure = (guest: Guest) => (guest.name === undefined ? Math.min(UNNAMED, widthOf(calledOf(guest))) : widthOf(guest.name)) + 3
+    const measure = (guest: Guest) => (guest.name === undefined ? Math.min(UNNAMED, widthOf(calledOf(guest))) + 3 : widthOf(guest.name) + (isLit(guest) ? 4 : 3))
     const present = everybody.here.filter(guest => guest.state !== 'gone').sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state))
     const placed = thatFitInRows(present, measure, columns, 2)
 

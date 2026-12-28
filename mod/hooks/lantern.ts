@@ -17,7 +17,7 @@ export function hueOf(name: string): number {
   return hashOf(name) % 360
 }
 
-/** Which of four lanterns a guest has. It tells apart what the hue alone can't: 360 hues are soon crowded. A tape draws only the second of them differently. */
+/** Which of four lanterns a guest has. It tells apart what the hue alone can't: 360 hues are soon crowded. A tape is slim for the first two and wide for the others. */
 export function shapeOf(name: string): number {
   return (hashOf(name) >>> 9) % 4
 }
