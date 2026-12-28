@@ -57,8 +57,9 @@ Text for a model comes ready from `tea`: quoted, saying who, from which room, th
    in the body counts, because the others are talked about and not to. The person may spell as they like, and calls everybody they name. Others in the room: one line each (author and the first 140
    characters), together, with the next full delivery or after ten steps, whichever comes first. An `ask` that names nobody is a line too, but goes out
    at everybody's next step: somebody needs somebody.
-   A `to` that is nobody's name means, in this order: `#7`; the one guest in the room of the post, not gone, whose task has all its words, the room's name and small additions ("the", "half", "agent") left out; if it says that they have no name, the only one
-   there without; else nobody, and then the post goes out like an `ask` that names nobody. Two who fit are nobody, and so is what is nearly somebody's name. The `note` says who was found.
+   A `to` that is nobody's name means, in this order: `#7`, also as a list writes it (`#7 (no name yet)`); the one guest, not gone, whose task has all its words, the room's name and small additions ("the", "half", "agent") left out; if it says that they have no name, the only one
+   without; else nobody, and then the post goes out like an `ask` that names nobody. Looked for in the room of the post and among the author's own session, whose agents may work in another room: a lead reaches its own by `#7` or by `implement:kinds` wherever they are. Somebody at work
+   is meant before somebody who did the same and has finished. Two who fit are nobody, and so is what is nearly somebody's name. The `note` says who was found.
    A post in the lobby reaches those it names and everybody's next arrival.
 2. Never the author's own post. Never the same post twice to the same guest. What a guest has read with `read` counts as told.
    The frame around a delivery is whole once an hour for each guest, and one line in between. When the person calls everyone, it asks for an answer only from whoever has something to add.

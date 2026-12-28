@@ -78,4 +78,39 @@ internal sealed class GuestTests {
         quad.Sleep("w", hasLeft: true);
         Assert.That(quad.Delivered(), Does.Contain($"finished before post {post.Id} could be read").And.Contain("has left").And.Not.Contain("wakes them"));
     }
+
+    [Test]
+    public void A_lead_reaches_its_own_by_number_or_by_what_they_do_wherever_they_work() {
+        m_House.Open("engine", isOpen: true);
+        var lead = m_House.Open("vault", isOpen: true).Named("Chod").AtWork();
+        lead.Arrive("a", "implement:kinds");
+        lead.Step("a", touched: [Path.Combine(m_House.Project("engine"), "src/a.cs")]);
+        Assert.That(lead.RoomOf("a"), Is.EqualTo("engine"));
+        var id = lead.Board.Who(lead.Seat.Viewer, "session", session: lead.Seat.Session).Single(static guest => guest.Task is "implement:kinds").Id;
+        foreach (var to in (string[])[$"#{id}", "implement:kinds"]) {
+            var (post, note) = lead.SayWithNote($"For {to}.", to: [to]);
+            Assert.That((post.To, note), Is.EqualTo((new[] { $"#{id}" }, $"implement:kinds has no name yet and gets it as #{id}.")), to);
+        }
+
+        Assert.That(lead.Delivered("a"), Does.Contain($"> For #{id}.").And.Contain("> For implement:kinds."));
+        // And the other way: its lead is whoever started it.
+        lead.Named("Wren", "a");
+        Assert.That(lead.SayWithNote("Done with the kinds.", "a", to: ["Chod"]).Post.To, Is.EqualTo(new[] { "Chod" }));
+        // A stranger in the room where it works finds nobody in another one.
+        var reel = m_House.Open("vault", isOpen: true).Named("Reel").AtWork();
+        lead.Arrive("b", "implement:waits");
+        lead.Step("b", touched: [Path.Combine(m_House.Project("engine"), "src/a.cs")]);
+        Assert.That(reel.SayWithNote("Hello?", to: ["implement:waits"]).Post.To, Is.Empty);
+    }
+
+    [Test]
+    public void Of_two_who_do_the_same_the_one_at_work_is_meant() {
+        var lead = m_House.Open().Named("Chod").AtWork();
+        lead.Arrive("a", "review:kinds");
+        lead.Sleep("a");
+        lead.Arrive("b", "review:kinds");
+        var id = Unnamed(lead).Single().Id;
+        Assert.That(lead.SayWithNote("Look at the seam.", to: ["review:kinds"]).Post.To, Is.EqualTo(new[] { $"#{id}" }));
+        Assert.That(lead.Delivered("b"), Does.Contain("> Look at the seam."));
+    }
 }
