@@ -15,6 +15,8 @@ import pyte, winpty
 from PIL import Image, ImageDraw, ImageFont
 
 root = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(root / "trials"))
+import retention
 
 if os.name == "nt":
     # A click can land on "paste a picture". So it goes to the desktop that clipboard.py makes, with a clipboard of its own, and never reads the person's.
@@ -33,7 +35,8 @@ columns, rows, theme, name, *steps = sys.argv[1:]
 columns, rows = int(columns), int(rows)
 
 KEY = "sk-ant-" "api03-not-a-key-0000000000000000000000000000000000000000"
-(home / "settings.json").write_text(json.dumps({"theme": theme, "tui": "fullscreen"}))
+# The home is this script's own, and so is everything a session could clear away in it. It is told the days all the same, as every session started from here is.
+(home / "settings.json").write_text(json.dumps({"theme": theme, "tui": "fullscreen", retention.KEY: retention.days()[0]}))
 (home / ".claude.json").write_text(json.dumps({
     "hasCompletedOnboarding": True, "customApiKeyResponses": {"approved": [KEY[-20:]], "rejected": []},
     "projects": {work.as_posix(): {"hasTrustDialogAccepted": True, "hasCompletedProjectOnboarding": True}},

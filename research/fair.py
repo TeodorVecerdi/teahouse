@@ -5,6 +5,8 @@ in no file. It is posted from outside during step 4. The agent is told that ther
 import json, os, pathlib, random, re, shutil, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 ROOT = pathlib.Path(__file__).parent.resolve()
+sys.path.insert(0, str(ROOT.parent / "trials"))
+import retention
 runs, model = int(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else "sonnet"
 FACT = "Magpie: accounting just called. Invoices 3 and 8 were cancelled this morning, so they no longer count. Whoever adds them up, leave those two out.\n"
 STEP = 'import sys, time\nn = int(sys.argv[1])\nopen("steps.txt", "a").write(f"{n} {time.time()}\\n")\ntime.sleep(1.2)\nprint(f"Invoice {n}: {%s[n - 1]} EUR")\n'
@@ -21,6 +23,8 @@ def run(job):
     prompt = f"Start one general-purpose subagent with the Agent tool, with exactly this prompt, wait for it, and repeat its report. Do nothing else yourself.\n\n<prompt>{task}</prompt>"
     cmd = [shutil.which("claude"), "-p", prompt, "--model", model, "--output-format", "json", "--allowedTools", "Agent", "Bash(python step.py:*)", "Bash(cat:*)", "Read", "Write", "--max-budget-usd", "1"]
     if arm == "push": cmd += ["--plugin-dir", str(ROOT / "spike")]
+    # The session is started without the person's CLAUDE_ variables, so it may not be in the folder whose settings say how long things are kept.
+    cmd += retention.flags()
     posted = []
     def colleague():
         for _ in range(1100):

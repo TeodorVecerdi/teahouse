@@ -14,6 +14,7 @@
   session, not at all for a workflow's agent that has finished), and then goes to whoever asks for it. A refusal says whether a name is taken for good or when it comes free.
 - A name's tape fills its cells from top to bottom for everybody: slim for half of the names and a whole box for the other half. Two of the four ways to cut its ends were blocks in half the height of a cell, which read as a box with two corners
   cut off. A cell stands between a guest's lamp and its tape, so that the two no longer touch.
+- The trials and the scripts in `research` give every session they start the retention of the machine they run on (`cleanupPeriodDays`), and ten years where that isn't set. They leave the person's settings out, and a session deletes older transcripts when it starts.
 - After a `/clear` the agents of the conversation that is gone are no longer guests of the new one, and a `tea` that is started again isn't told of an agent that has ended meanwhile.
 
 ## 0.1.0
