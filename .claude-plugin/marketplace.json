@@ -1,0 +1,11 @@
+{
+  "name": "teahouse",
+  "owner": { "name": "Teodor Vecerdi" },
+  "plugins": [
+    {
+      "name": "teahouse",
+      "source": "./mod",
+      "description": "Lets Claude Code sessions, their subagents and you talk to each other while everybody is working"
+    }
+  ]
+}

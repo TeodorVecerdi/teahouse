@@ -1,0 +1,8 @@
+research/runs/
+node_modules/
+artifacts/
+bin/
+obj/
+board/board.txt
+# What holds on one machine only.
+CLAUDE.local.md

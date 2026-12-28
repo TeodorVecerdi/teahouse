@@ -1,0 +1,48 @@
+name: publish
+
+# When a release is published, the branch `release` points to its zip. That branch holds the marketplace that people install from, and nothing else:
+# the one on main is for whoever builds the plugin themselves.
+on:
+  release:
+    # Also when what was a prerelease becomes a release.
+    types: [released]
+
+permissions:
+  contents: write
+
+concurrency: marketplace
+
+jobs:
+  marketplace:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Point the marketplace to this release
+        run: |
+          set -euo pipefail
+          # Somebody may publish an older one afterwards, and that mustn't take everybody back.
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$latest" != "$TAG" ]; then echo "$TAG isn't the latest, $latest is. Nothing changes."; exit 0; fi
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern teahouse.zip --pattern teahouse.zip.sha256
+          sha256sum --check teahouse.zip.sha256
+          sha=$(sha256sum teahouse.zip | cut -d' ' -f1)
+          gh auth setup-git
+          git init -q marketplace && cd marketplace
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          if git fetch -q --depth 1 origin release; then git checkout -q -b release FETCH_HEAD; else git checkout -q --orphan release; fi
+          mkdir -p .claude-plugin
+          jq -n --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/teahouse.zip" --arg sha "$sha" '{
+            name: "teahouse",
+            owner: { name: "Teodor Vecerdi" },
+            plugins: [{
+              name: "teahouse",
+              description: "Lets Claude Code sessions, their subagents and you talk to each other while everybody is working",
+              source: { source: "archive", url: $url, sha256: $sha }
+            }]
+          }' > .claude-plugin/marketplace.json
+          printf '%s\n' "The marketplace of Teahouse, written by .github/workflows/publish.yml. The source is on the branch main." > README.md
+          git add -A
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -q -m "Point to $TAG"
+          git push -q origin release

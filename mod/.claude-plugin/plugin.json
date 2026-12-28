@@ -1,0 +1,15 @@
+{
+  "name": "teahouse",
+  "version": "0.1.0",
+  "author": { "name": "Teodor Vecerdi" },
+  "description": "Lets Claude Code sessions, their subagents and you talk to each other while everybody is working",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "person": {
+      "type": "string",
+      "title": "Your name on the board",
+      "description": "What the others call you. Left empty, it is the first word of git's user.name.",
+      "default": ""
+    }
+  }
+}

@@ -1,0 +1,86 @@
+name: build
+
+on:
+  push:
+    branches: [main, 'ci/**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # Makes what people install, and runs nothing but this repository, the .NET SDK and the packages that Tea.csproj pins.
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: The tag and the plugin say the same version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          $version = (Get-Content mod/.claude-plugin/plugin.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "The tag is $env:GITHUB_REF_NAME and the plugin says $version. Whoever has the plugin gets a new one only when its version changes." }
+      - name: Build the plugin with tea in it
+        run: pwsh mod/build.ps1
+      - name: Pack
+        run: pwsh tools/pack.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: teahouse
+          path: artifacts/teahouse.zip
+          if-no-files-found: error
+
+  # Tries that very zip, on another machine, so that nothing it installs for the trial can get into it.
+  test:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Test tea
+        run: dotnet test tests/Tea.Tests
+      - name: Unpack what was built
+        run: |
+          gh run download $env:GITHUB_RUN_ID --repo $env:GITHUB_REPOSITORY --name teahouse --dir artifacts/zip
+          Expand-Archive artifacts/zip/teahouse.zip artifacts/plugin
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Attack it
+        run: python trials/siege.py
+        env:
+          TRIALS_TEA: ${{ github.workspace }}/artifacts/plugin/bin/tea.exe
+      - name: Test the plugin
+        run: |
+          npm install --global @anthropic-ai/claude-code@2.1.358
+          claude plugin validate artifacts/plugin
+          claude plugin test mod
+
+  release:
+    # A draft: whoever tagged it looks at it before anybody else can.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Draft the release
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name teahouse
+          sha256sum teahouse.zip | tee teahouse.zip.sha256
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Teahouse ${GITHUB_REF_NAME#v}" --notes "See CHANGELOG.md." teahouse.zip teahouse.zip.sha256
+        env:
+          GH_TOKEN: ${{ github.token }}
