@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import type { Post, Room } from '../types'
 import { opened, posted, presence } from './pane'
-import { ask, connect, holdUp, isOpenNow, reach, start, stop, tell, type TeaEvent } from './serve'
+import { ask, connect, holdUp, isOpenNow, reach, start, stop, tell, within, type TeaEvent } from './serve'
 
 // Who is at work, and how a text gets to them.
 
@@ -14,6 +14,11 @@ const MAIN_PATIENCE = 1_500
 const AGENT_PATIENCE = 2_500
 /** An arrival that comes too late for the first request is still handed over at the next. */
 const ARRIVAL_PATIENCE = 10_000
+/**
+ * How long the first turn of an agent that no list has waits to hear who it is. `agent.spawn` is answered at the moment the agent starts, and in
+ * a real session its turn began before that answer was here, in the same millisecond. An errand of the engine waits this long for nothing.
+ */
+const SPAWN_PATIENCE = 150
 /** How much of a command or a prompt `tea` hears. It compares them and keeps nothing. */
 export const MAX_TOUCHED = 4_000
 
@@ -25,8 +30,17 @@ let isPrivate = true
 /** For the main loop, waiting for its next turn. An idle conversation isn't touched. */
 let held: Parcel[] = []
 let handing: Promise<void> = Promise.resolve()
-/** The subagents that are guests, and whether each is at work. */
+/** The subagents that are guests, and whether each is at work. Whoever is not in here is nobody on the board, and `tea` hears nothing of them. */
 const agents = new Map<string, boolean>()
+/**
+ * The guests that no list of the engine knows: a workflow's agents, with what `agent.spawn` said of each. Their run is all there is of them: once
+ * it is over, the engine has nothing left to wake them from.
+ */
+const unlisted = new Map<string, { task?: string; model?: string }>()
+/** What a workflow's agent is called by the engine when a script doesn't say otherwise. One that nobody announced is known by this. */
+const WORKFLOW = 'workflow-subagent'
+/** Those whose turn has begun and of whom nothing is known yet, each with what ends its wait. */
+const strangers = new Map<string, () => void>()
 /** What a loop was given and hasn't read, by agent, and `MAIN` for the main one. The engine sends it with the next request, and one that is finishing makes none. */
 const given = new Map<string, Parcel[]>()
 const MAIN = ''
@@ -40,8 +54,7 @@ export type House = { isInteractive: boolean; person: string }
 /** Opens the board for this session. Nobody waits for it: the first turn does, and not for long. */
 export async function begin($: EngineInterface, house: House): Promise<void> {
   // An agent that was at work before the mod was loaded has had no turn.start here, and would be a guest that nobody can place.
-  const running = (await $.agent.list()).filter(agent => agent.status === 'running')
-  for (const agent of running) agents.set(agent.id, true)
+  const running = await atWork($)
   // The same for the main loop, after a reload in the middle of a turn. But a session is also busy while only its agents work, and then the main loop
   // may be waiting for them: a letter that is meant to wake it would lie there for a step that doesn't come. So it counts as free until it takes one.
   isMainAtWork = running.length === 0 && (await $.session.info()).state?.status === 'busy'
@@ -50,7 +63,7 @@ export async function begin($: EngineInterface, house: House): Promise<void> {
     greeting: async () => {
       session = await $.session.id()
       person ||= await nameOfPerson($)
-      return { do: 'open', session, cwd: await $.session.root(), model: await $.session.model(), interactive: house.isInteractive, person }
+      return { do: 'open', session, cwd: await $.session.root(), model: await $.session.model(), interactive: house.isInteractive, person, keeps: await daysKept($) }
     },
     opened: answer => {
       if (typeof answer.arrival === 'string' && answer.arrival !== '') held.unshift({ text: answer.arrival })
@@ -59,9 +72,7 @@ export async function begin($: EngineInterface, house: House): Promise<void> {
       void handMain($)
       void opened($, { room: answer.room as Room, person })
       // It is a new process, which has yet to hear who is at work.
-      for (const [agentId, isAtWork] of agents) {
-        if (isAtWork && !arriving.has(agentId)) void welcome($, agentId)
-      }
+      void welcomeAgain($)
     },
     event: event => void hear($, event).catch(error => debug($, `${event.event} went wrong: ${String(error)}`)),
   })
@@ -85,10 +96,12 @@ export async function beginMain($: EngineInterface): Promise<void> {
 
 async function openAndHand($: EngineInterface): Promise<void> {
   if (session !== '' && (await $.session.id()) !== session) {
-    // What was held is for the conversation that is gone.
+    // What was held is for the conversation that is gone, and so are its agents: one that still runs is a guest of the new one.
     held = []
     unread = []
-    given.delete(MAIN)
+    given.clear()
+    unlisted.clear()
+    await atWork($)
     await stop($)
   }
   await reach($)
@@ -120,8 +133,36 @@ export function personSpoke($: EngineInterface): void {
 
 /** `prompt` is what the agent is asked to do. The folder it works in often stands there, and `tea` finds its room by that. */
 export async function beginAgent($: EngineInterface, agentId: string, prompt: string): Promise<void> {
-  // The engine's own errands, a compaction for one, are in no list and aren't guests.
-  if ((await $.agent.list()).some(agent => agent.id === agentId)) await holdUp($, AGENT_PATIENCE, welcome($, agentId, prompt))
+  const isListed = (await $.agent.list()).some(agent => agent.id === agentId)
+  if (!isListed && !unlisted.has(agentId)) {
+    await within($, SPAWN_PATIENCE, new Promise<void>(resolve => strangers.set(agentId, resolve)), undefined)
+    strangers.delete(agentId)
+  }
+  // The engine's own errands, a compaction for one, are in no list, nobody announces them, and they aren't guests.
+  if (isListed || unlisted.has(agentId)) await holdUp($, AGENT_PATIENCE, welcome($, agentId, prompt))
+}
+
+/** A workflow starts an agent. No list will have it, so this is where its label and its model are to be had. */
+export function announce(agentId: string, task: string | undefined, model: string | undefined): void {
+  unlisted.set(agentId, { ...(task ? { task } : {}), ...(model ? { model } : {}) })
+  strangers.get(agentId)?.()
+}
+
+/**
+ * Whether a batch of tools was a guest's, and so a step that `tea` counts. An errand of the engine takes steps too and is nobody. A workflow's agent
+ * that nobody announced, because the mod was loaded in the middle of its run, is known by its type, and becomes a guest here.
+ */
+export function works($: EngineInterface, agentId: string, type: string | undefined): boolean {
+  if (!agents.has(agentId)) {
+    if (type !== WORKFLOW) return false
+    announce(agentId, 'a workflow agent', undefined)
+    // Its arrival is what `tea` hears of this batch. The next one is a step.
+    void welcome($, agentId)
+    return false
+  }
+  // One that was taken for finished and works: `tea` takes it for awake again as well.
+  agents.set(agentId, true)
+  return true
 }
 
 /** A batch of tools is done, and a request always follows: what was given until now goes with it. */
@@ -137,7 +178,26 @@ export async function endAgent($: EngineInterface, agentId: string): Promise<voi
   agents.set(agentId, false)
   // What came during its last words isn't reported, and `tea` keeps it.
   await reportRead($, agentId)
-  tell($, { do: 'asleep', agent: agentId })
+  tell($, { do: 'asleep', agent: agentId, ...(unlisted.delete(agentId) ? { left: true } : {}) })
+}
+
+/** Those of the engine's list who are at work now, and nobody else: what was known before is of a conversation that is gone. */
+async function atWork($: EngineInterface): Promise<string[]> {
+  const running = (await $.agent.list()).filter(agent => agent.status === 'running').map(agent => agent.id)
+  agents.clear()
+  arriving.clear()
+  for (const agentId of running) agents.set(agentId, true)
+  return running
+}
+
+/** A new `tea` hears who is at work. Of one in the engine's list the list knows it, also when its end was never heard here. */
+async function welcomeAgain($: EngineInterface): Promise<void> {
+  const running = new Set((await $.agent.list()).filter(agent => agent.status === 'running').map(agent => agent.id))
+  for (const [agentId, isAtWork] of agents) {
+    if (!isAtWork || arriving.has(agentId)) continue
+    if (running.has(agentId) || unlisted.has(agentId)) void welcome($, agentId)
+    else agents.set(agentId, false)
+  }
 }
 
 function give(loop: string, parcels: readonly Parcel[]): void {
@@ -167,8 +227,9 @@ export function isGuest(agentId: string): boolean {
 export async function arrive($: EngineInterface, agentId: string, prompt = ''): Promise<string> {
   agents.set(agentId, true)
   arriving.add(agentId)
-  const agent = (await $.agent.list()).find(one => one.id === agentId)
-  const answer = await ask($, { do: 'arrive', agent: agentId, task: agent?.description, model: agent?.model, ...(prompt === '' ? {} : { touched: [prompt.slice(0, MAX_TOUCHED)] }) }, ARRIVAL_PATIENCE)
+  const agent = (await $.agent.list()).find(one => one.id === agentId) ?? unlisted.get(agentId)
+  const task = agent === undefined ? undefined : 'description' in agent ? agent.description : agent.task
+  const answer = await ask($, { do: 'arrive', agent: agentId, task, model: agent?.model, ...(prompt === '' ? {} : { touched: [prompt.slice(0, MAX_TOUCHED)] }) }, ARRIVAL_PATIENCE)
   arriving.delete(agentId)
   return answer.ok && typeof answer.arrival === 'string' ? answer.arrival : ''
 }
@@ -219,16 +280,24 @@ async function wakeForUnread($: EngineInterface, line: string, isWake: boolean):
 }
 
 async function deliverToAgent($: EngineInterface, agentId: string, parcel: Parcel, isWake: boolean): Promise<void> {
-  if (agents.get(agentId) === true) {
+  const isAtWork = agents.get(agentId)
+  if (isAtWork === true) {
     // Before the row is there, so that the end of the agent can't come in between.
     give(agentId, [parcel])
     if (await append($, parcel.text, agentId)) return
     given.set(agentId, (given.get(agentId) ?? []).filter(one => one !== parcel))
   }
-  // It is asleep and has a mailbox, which `tea` keeps. Only the person wakes anybody.
-  if (!isWake) return
-  await $.session.send({ to: { agentId }, text: parcel.text })
-  carried($, [parcel])
+  if (!isWake) {
+    // It is asleep and has a mailbox, which `tea` keeps: only the person wakes anybody. But one that `tea` takes for awake and that is no guest
+    // here has no loop to hand anything to. Said so, it goes back into the mailbox, and whoever wrote it is told.
+    if (isAtWork === undefined) tell($, { do: 'asleep', agent: agentId })
+    return
+  }
+  const sent = await $.session.send({ to: { agentId }, text: parcel.text }).catch(() => undefined)
+  if (sent?.isDelivered === true) return carried($, [parcel])
+  // The engine can't bring it back. Then nobody can, and nobody is offered to try again.
+  agents.set(agentId, false)
+  tell($, { do: 'asleep', agent: agentId, left: true })
 }
 
 /** Hands the main loop what is held for it, all of it as one row. `isStarting`: its turn is about to begin. */
@@ -287,6 +356,12 @@ async function notify($: EngineInterface, title: string, text: string): Promise<
   // Whoever is looking at the terminal gets it there.
   const isSent = focus !== 'focused' && (await $.ui.notify(text, { title })).isSent
   if (!isSent) $.ui.toast(`${title}: ${text}`)
+}
+
+/** For how many days the engine keeps the record of a session that is over. That long somebody can come back, and `tea` keeps a name for them that they haven't used. */
+async function daysKept($: EngineInterface): Promise<number | undefined> {
+  const days: unknown = await $.settings.read({ key: 'cleanupPeriodDays' }).catch(() => undefined)
+  return typeof days === 'number' && days >= 1 ? Math.floor(days) : undefined
 }
 
 /** Asking git takes half a second when a session starts, so it's asked once for all of them. The setting goes before it. */

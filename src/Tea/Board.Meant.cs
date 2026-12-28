@@ -7,8 +7,9 @@ public sealed partial class Board {
     private static readonly string[] s_Nameless = ["without a name", "no name", "nameless", "unnamed"];
 
     /// <summary>
-    /// The one guest in the room of the post who fits, or null: by number, by the words of their task, or as the only one without a name. Two who fit are none, because a
-    /// line to everybody does less harm than the whole post in the wrong hands. Never looks outside the room, so it can't tell anything about another.
+    /// The one guest who fits, or null: by number, by the words of their task, or as the only one without a name. Two who fit are none, because a
+    /// line to everybody does less harm than the whole post in the wrong hands. Looks in the room of the post and among the author's own session, whose
+    /// agents may work elsewhere, and nowhere else: so it can't tell anything about another room.
     /// </summary>
     private Guest? Meant(string to, Row me, Room room) {
         // Somebody's name, or nearly: then it's meant to be that one, and nobody else may get it.
@@ -16,11 +17,17 @@ public sealed partial class Board {
             return null;
         }
 
-        var there = Guests("$1 is not null and $2 is not null and g.kind = 'agent' and g.room = $3 and g.id <> $4", "g.id", room.Id, false, room.Id, me.Id).FindAll(static guest => guest.State is not Guest.Gone);
+        var there = Guests("$1 is not null and $2 is not null and g.kind = 'agent' and (g.room = $3 or g.session = $5) and g.id <> $4", "g.id", room.Id, false, room.Id, me.Id, me.Session).FindAll(static guest => guest.State is not Guest.Gone);
         if (to.Trim().TrimStart('@', '#') is [>= '0' and <= '9', ..] number) {
-            return long.TryParse(number, out var id) ? there.Find(guest => guest.Id == id) : null;
+            // "#7 (no name yet)" is how a list calls them, and some copy all of it.
+            return long.TryParse(number.AsSpan(0, number.AsSpan().IndexOfAnyExceptInRange('0', '9') is >= 0 and var end ? end : number.Length), out var id) ? there.Find(guest => guest.Id == id) : null;
         }
 
+        // Whoever is at work is meant before somebody who did the same and has finished.
+        return ByWhatTheyDo(to, room, there.FindAll(static guest => guest.IsHere)) ?? ByWhatTheyDo(to, room, there);
+    }
+
+    private static Guest? ByWhatTheyDo(string to, Room room, List<Guest> there) {
         var text = Names.Fold(to);
         if (s_Nameless.Any(text.Contains)) {
             var nameless = there.FindAll(static guest => guest.Name is null);

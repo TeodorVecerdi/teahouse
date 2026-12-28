@@ -59,8 +59,20 @@ function calledOf(guest: Guest & { id?: number }): string {
   return guest.name ?? (guest.id === undefined ? '(no name yet)' : `#${guest.id} (no name yet)`)
 }
 
+/**
+ * After so long without a sign of life a list says since when. Somebody at work may wait that long for a command, or for agents of their own. Their
+ * end may also have gone unheard, and then this is how it shows.
+ */
+const SILENT = 15 * 60_000
+
+/** Since when nothing was heard of a guest who is at work, if that is long. */
+export function silentSince(guest: Guest, now: number): number | undefined {
+  return guest.state === 'working' && guest.lastSeen !== undefined && now - guest.lastSeen >= SILENT ? guest.lastSeen : undefined
+}
+
 export function guestLine(guest: Guest, now: number): string {
-  const state = guest.state === 'gone' && guest.lastSeen !== undefined ? `gone since ${clockOf(guest.lastSeen, now)}` : guest.state
+  const silent = silentSince(guest, now)
+  const state = guest.state === 'gone' && guest.lastSeen !== undefined ? `gone since ${clockOf(guest.lastSeen, now)}` : silent === undefined ? guest.state : `working, not heard from since ${clockOf(silent, now)}`
   const more = [guest.task && foreign(guest.task), guest.model].filter(part => !!part)
   return indented(`${calledOf(guest)}, ${state}${more.length > 0 ? `: ${more.join(', ')}` : ''}`)
 }

@@ -65,8 +65,9 @@ internal sealed class Session(TestHouse house, Database database, Board board, S
         return board.PostAsPerson(seat, new Draft(body, null, to, room), house.Now += 15_000).Reach;
     }
 
-    public void Sleep(string agent) {
-        board.Sleep(seat, agent, house.Now);
+    /// <param name="hasLeft">It can't be woken again, as a workflow's agent can't.</param>
+    public void Sleep(string agent, bool hasLeft = false) {
+        board.Sleep(seat, agent, house.Now, hasLeft);
     }
 
     public void Quiet(bool isOn = true, string agent = "") {
@@ -137,13 +138,14 @@ internal sealed class TestHouse : IDisposable {
         return Directory.CreateDirectory(Path.Combine(Folder, name)).FullName;
     }
 
-    public Session Open(string project = "engine", string? session = null, bool isInteractive = false, string? person = "Teodor", bool isOpen = false) {
+    /// <param name="keeps">For how many days the engine keeps the record of a session, when the mod says so.</param>
+    public Session Open(string project = "engine", string? session = null, bool isInteractive = false, string? person = "Teodor", bool isOpen = false, int? keeps = null) {
         var database = new Database(File);
         m_Open.Add(database);
         var board = new Board(database, Bells);
         var bell = $"bell{++m_Count}";
         Bells.Hung.Add(bell);
-        var (seat, room, arrival) = board.Open(session ?? $"session{m_Count}", Project(project), "opus", isInteractive, person, bell, Now);
+        var (seat, room, arrival) = board.Open(session ?? $"session{m_Count}", Project(project), "opus", isInteractive, person, bell, Now, keeps);
         if (isOpen) {
             room = board.Change(seat, false, null);
         }

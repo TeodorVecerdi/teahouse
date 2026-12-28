@@ -130,6 +130,26 @@ internal sealed class ServeTests {
     }
 
     [Test]
+    public void Whoever_has_left_is_gone_while_the_session_is_here() {
+        var quad = Serve("s1");
+        quad.Ask("""{"do":"arrive","agent":"w","task":"implement:kinds"}""");
+        quad.Ask("""{"do":"name","agent":"w","name":"Wren"}""");
+        Assert.That(quad.Ask("""{"do":"who","name":"Wren"}""").GetProperty("guests")[0].GetProperty("state").GetString(), Is.EqualTo("working"));
+        quad.Ask("""{"do":"asleep","agent":"w","left":true}""");
+        Assert.That(quad.Ask("""{"do":"who","name":"Wren"}""").GetProperty("guests")[0].GetProperty("state").GetString(), Is.EqualTo("gone"));
+    }
+
+    [Test]
+    public void A_shell_lists_somebody_without_a_name_while_they_work_and_not_after() {
+        var quad = Serve("s1", "cellar");
+        quad.Ask("""{"do":"arrive","agent":"x","task":"review:kinds"}""");
+        var number = quad.Ask("""{"do":"who"}""").GetProperty("guests").EnumerateArray().Single(static guest => guest.TryGetProperty("task", out var task) && task.GetString() is "review:kinds").GetProperty("id").GetInt64();
+        Assert.That(Shell("cellar", "who").Output, Does.Contain($"#{number} ").And.Contain("review:kinds").And.Not.Contain("(no name)"));
+        quad.Ask("""{"do":"asleep","agent":"x"}""");
+        Assert.That(Shell("cellar", "who").Output, Does.Not.Contain("review:kinds"));
+    }
+
+    [Test]
     public void One_that_was_killed_holds_nobody_up() {
         var quad = Serve("s1");
         quad.Ask("""{"do":"name","name":"Quad"}""");

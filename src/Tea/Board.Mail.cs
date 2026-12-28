@@ -80,12 +80,12 @@ public sealed partial class Board {
 
         if (seat.Session is not null) {
             Notify(seat, now, events);
-            // Somebody who wants quiet hears the person and a change. Somebody asleep, or whose process is lost, is only sent for by the person.
+            // Somebody who wants quiet hears the person and a change. Somebody asleep, or whose process is lost, is only sent for by the person, and somebody who has left by nobody.
             foreach (var guest in database.All($"""
                 select {RowColumns} from guests g where process = $1 and isAsleep = 0
                     and (waited >= {StepsUntilLines} or iif(quietSince > 0, exists (select 1 from mail m indexed by waiting join posts p on p.id = m.post where m.guest = g.id and m.state < 2 and m.state = 0 and {Passing}),
                         exists (select 1 from mail indexed by waiting where guest = g.id and state < 2 and state = 0) or exists (select 1 from notes where guest = g.id and state < 2 and state = 0 and isUrgent)))
-                    or session = $2 and agent <> '' and (isAsleep = 1 or process is null or process <> $1)
+                    or session = $2 and agent <> '' and isAsleep <> {HasLeft} and (isAsleep = {Sleeps} or process is null or process <> $1)
                     and exists (select 1 from mail m indexed by waiting join posts p on p.id = m.post join guests a on a.id = p.author where m.guest = g.id and m.state < 2 and m.state = 0 and a.kind = 'person')
                 """, ReadRow, seat.Process, seat.Session)) {
                 Judge(guest);
@@ -250,7 +250,9 @@ public sealed partial class Board {
         lines.RemoveAll(line => asks.Exists(post => post.Id == line.Id) || facts.Exists(post => post.Id == line.Id));
         var (waiting, _) = Waiting(guest, int.MaxValue);
         var notes = Notes(guest);
-        var arrival = new Arrival(guest.Name, before is not null, database.Text("select name from guests where kind = 'person'"), FindRoom(guest.Room), here, waiting, [.. notes.Select(static note => note.Text)], asks, facts, lobby, lines, more, now);
+        // Whoever started a subagent is the one it has most to say to, and without a name of its own it is known by its number.
+        var lead = guest.Agent is "" ? null : Find(guest.Session, "") is { } starter ? starter.Name ?? $"#{starter.Id}" : null;
+        var arrival = new Arrival(guest.Name, before is not null, database.Text("select name from guests where kind = 'person'"), FindRoom(guest.Room), here, waiting, [.. notes.Select(static note => note.Text)], asks, facts, lobby, lines, more, now) { Number = guest.Id, Lead = lead };
         var text = arrival.Write(out var taken);
         // What didn't fit follows at once, whole.
         var delivery = Hand(guest, waiting[..taken], lines, notes, now);

@@ -6,6 +6,8 @@ is all a grader reads. So everything can be judged again when a grader was wrong
 """
 import json, os, pathlib, queue, re, shutil, stat, subprocess, sys, tempfile, threading, time, uuid
 
+import retention
+
 sys.stdout.reconfigure(encoding="utf-8")
 HERE = pathlib.Path(__file__).parent.resolve()
 RUNS = HERE / "runs"
@@ -139,16 +141,16 @@ class Run:
         return root
 
     def claude(self, cwd, prompt, mod=True, allow=(), timeout=200, budget=1.0, name="session", model=None, native=False):
-        """Starts a session and waits for it. `native` leaves it the tools by which agents write to one another without any board. The settings, plugins and CLAUDE.md of the person stay out: theirs talks of message boards."""
+        """Starts a session and waits for it. `native` leaves it the tools by which agents write to one another without any board. The settings, plugins and CLAUDE.md of the person stay out: theirs talks of message boards.
+        One thing of theirs comes along, in `--settings`: for how long their machine keeps old sessions. Without it a session that doesn't read their settings might clear away what they wanted kept."""
         session = str(uuid.uuid4())
         command = [shutil.which("claude") or "claude", "-p", prompt, "--model", model or self.model, "--session-id", session, "--output-format", "stream-json", "--verbose",
                    "--setting-sources", "project", "--strict-mcp-config", "--permission-prompts", "none", "--max-budget-usd", str(budget)]
         if mod:
             command += ["--plugin-dir", str(MOD)]
-        if native:
-            guard = {"hooks": {"PreToolUse": [{"matcher": "SendMessage", "hooks": [{"type": "command", "command": f'"{pathlib.Path(sys.executable).as_posix()}" "{(HERE / "guard.py").as_posix()}"'}]}]}}
-            command += ["--settings", json.dumps(guard)]
-        else:
+        guard = {"hooks": {"PreToolUse": [{"matcher": "SendMessage", "hooks": [{"type": "command", "command": f'"{pathlib.Path(sys.executable).as_posix()}" "{(HERE / "guard.py").as_posix()}"'}]}]}}
+        command += retention.flags(guard if native else None)
+        if not native:
             command += ["--disallowedTools", "SendMessage", "ListAgents"]
         command += ["--allowedTools", *allow, *(["mcp__teahouse__tea"] if mod else [])]
         self.calls.append({"name": name, "session": session, "cwd": str(cwd), "mod": mod, "command": command[1:]})

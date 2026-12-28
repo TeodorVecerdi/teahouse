@@ -6,13 +6,18 @@ import { oneLine, widthOf } from './paper'
 
 type Text = Pick<ElementTable, 'Text'>
 
-/** How the ends of a tape are cut, for four lanterns: the wide one, the slim one, the one that is wider at the top, and the hexagon. */
+/**
+ * How the ends of a tape are cut, for the four lanterns that a name can have: two of them slim and two wide. Every end fills its cell from top to
+ * bottom. There were four cuts once, two of them a block in the upper or the lower half of the end cells, and those read as a box with two corners
+ * cut off.
+ */
 const ENDS = [
-  [' ', ' '],
   ['▐', '▌'],
-  ['▀', '▀'],
-  ['▄', '▄'],
+  ['▐', '▌'],
+  [' ', ' '],
+  [' ', ' '],
 ] as const
+const WHOLE = [' ', ' '] as const
 
 /** Beside a name: the guest has asked for quiet until it has committed. In the place of its lamp, or before the tape where there is no lamp. */
 export const QUIET = '⊖'
@@ -21,14 +26,14 @@ export const QUIET = '⊖'
 export const tapeWidth = (name: string) => widthOf(oneLine(name)) + 2
 
 /**
- * A name on a tape in its guest's colour. The ends are cut in one of four ways, from the name alone like the colour, so that of two with nearly the
- * same colour three in four can still be told apart.
+ * A name on a tape in its guest's colour. The ends are cut in one of two ways, from the name alone like the colour, so that of two with nearly the
+ * same colour every other pair can still be told apart, Kettle from Hearsay and Porter from Jean-Claude among them.
  */
 export function Tape({ Text }: Text, surface: RenderSurface, name: string): RenderElement {
   const color = lanternOf(name)
   const called = oneLine(name)
-  // Half blocks are only sure to meet the letters beside them in a terminal.
-  const [left, right] = surface === 'terminal' ? ENDS[shapeOf(name)] ?? ENDS[0] : ENDS[0]
+  // Half a cell of colour is only sure to meet the letters beside it in a terminal.
+  const [left, right] = surface === 'terminal' ? ENDS[shapeOf(name)] ?? WHOLE : WHOLE
   const End = (cut: string) => (cut === ' ' ? <Text backgroundColor={color}> </Text> : <Text color={color}>{cut}</Text>)
   return (
     <Text>

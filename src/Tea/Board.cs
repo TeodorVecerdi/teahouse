@@ -14,6 +14,8 @@ public sealed class Seat {
     public bool IsInteractive { get; init; }
     public Repository? Repository { get; init; }
     public string? Model { get; init; }
+    /// <summary>For how many days the engine keeps the record of a session that is over, when the mod has said so. That long somebody can come back.</summary>
+    public int? Keeps { get; init; }
     public Viewer Viewer => new(Room, Session is null && Room is 0);
     /// <summary>The newest post this process has told of.</summary>
     internal long Announced { get; set; }
@@ -34,6 +36,9 @@ public sealed partial class Board(Database database, IBells bells) {
     private const string Person = "person";
     private const string Shell = "shell";
     private const int MaxTask = 200;
+    /// <summary>What <c>guests.isAsleep</c> holds: finished and to be woken by whoever started it, or finished for good.</summary>
+    private const int Sleeps = 1;
+    private const int HasLeft = 2;
     /// <summary>As much of a task as is looked through for the project in it.</summary>
     private const int MaxWords = 8000;
 
@@ -44,7 +49,8 @@ public sealed partial class Board(Database database, IBells bells) {
     private (long Room, string Folder) m_Home;
 
     /// <summary>A session sits down.</summary>
-    public (Seat Seat, Room Room, string Arrival) Open(string session, string folder, string? model, bool isInteractive, string? person, string bell, long now) {
+    /// <param name="keeps">For how many days the engine keeps the record of a session, if the mod knows.</param>
+    public (Seat Seat, Room Room, string Arrival) Open(string session, string folder, string? model, bool isInteractive, string? person, string bell, long now, int? keeps = null) {
         var repository = Repository.At(folder);
         var room = RoomOf(repository, now);
         m_Home = (room.Id, repository.Root);
@@ -56,7 +62,7 @@ public sealed partial class Board(Database database, IBells bells) {
                 Greet(person, now);
             }
 
-            var seat = new Seat { Process = Register(bell, "serve", room.Id, isInteractive, now), Session = session, Room = room.Id, IsInteractive = isInteractive, Repository = repository, Model = model, Announced = LastPost };
+            var seat = new Seat { Process = Register(bell, "serve", room.Id, isInteractive, now), Session = session, Room = room.Id, IsInteractive = isInteractive, Repository = repository, Model = model, Keeps = keeps, Announced = LastPost };
             if (isInteractive) {
                 // What was said to the person while nobody could tell them.
                 database.Run("update notices set process = $1 where shownAt is null and (process is null or process not in (select id from processes))", seat.Process);
@@ -104,10 +110,11 @@ public sealed partial class Board(Database database, IBells bells) {
         return arrival;
     }
 
-    /// <summary>A subagent has finished. What comes for it now waits.</summary>
-    public void Sleep(Seat seat, string agent, long now) {
+    /// <summary>A subagent has finished, or nothing can be handed to it. What comes for it now waits.</summary>
+    /// <param name="hasLeft">Nobody can wake it again, as a workflow's agent when its run is over. Then it is gone, though its session goes on.</param>
+    public void Sleep(Seat seat, string agent, long now, bool hasLeft = false) {
         var told = database.Write(() => {
-            database.Run("update guests set isAsleep = 1, lastSeen = $3 where session = $1 and agent = $2", seat.Session, agent, now);
+            database.Run("update guests set isAsleep = $4, lastSeen = $3 where session = $1 and agent = $2", seat.Session, agent, now, hasLeft ? HasLeft : Sleeps);
             if (seat.Session is null || Find(seat.Session, agent) is not { } me) {
                 return [];
             }
@@ -121,7 +128,8 @@ public sealed partial class Board(Database database, IBells bells) {
 
             foreach (var posts in late.GroupBy(static one => one.Author)) {
                 var ids = posts.Select(static one => $"{one.Post}").ToList();
-                Tell(posts.Key, $"{me.Name ?? $"#{me.Id}"} finished before {(ids.Count is 1 ? "post" : "posts")} {Texts.All(ids)} could be read. It waits for them until somebody wakes them. If you can't wait, make do without, or wake them another way.", true);
+                var missed = $"{me.Name ?? $"#{me.Id}"} finished before {(ids.Count is 1 ? "post" : "posts")} {Texts.All(ids)} could be read";
+                Tell(posts.Key, hasLeft ? $"{missed}, and has left: nobody can wake them. Make do without." : $"{missed}. It waits for them until somebody wakes them. If you can't wait, make do without, or wake them another way.", true);
             }
 
             return late.Select(static one => one.Author).Distinct().ToList();
@@ -161,10 +169,16 @@ public sealed partial class Board(Database database, IBells bells) {
         Ring(others);
     }
 
-    /// <summary>A guest picks a name, once and for good.</summary>
+    /// <summary>For how many days after its session is over a name that nothing on the board carries is kept for a subagent. To come back it would have to be woken in a session that was resumed.</summary>
+    public const int DaysForSubagent = 7;
+    /// <summary>The same for a session: for as long as the engine keeps its record, which the mod says at <c>open</c>. This is Claude Code's <c>cleanupPeriodDays</c> where nobody has set it.</summary>
+    public const int DaysForSession = 30;
+
+    /// <summary>A guest picks a name, once. It is for good as soon as the board carries it.</summary>
     public string Name(Seat seat, string agent, string name, long now) {
         name = Names.Check(name);
         var key = Names.Key(name);
+        long? emptied = null;
         var isNew = database.Write(() => {
             var me = Me(seat, agent, now);
             if (me.Name is not null && Names.Key(me.Name) == key) {
@@ -183,8 +197,15 @@ public sealed partial class Board(Database database, IBells bells) {
             }
 
             // Doesn't say where: the other one may live in a private room.
-            if (database.Number("select 1 from guests where key = $1", key) is 1) {
-                throw new Refusal($"{name} is taken, by somebody who has it for good, even when they are gone. Pick another: a thing you like, a tool, something about your work.");
+            if (database.One($"select {RowColumns} from guests where key = $1", ReadRow, key) is { } holder) {
+                if (Held(seat, holder, name, now) is { } why) {
+                    throw new Refusal($"{why} Pick another: a thing you like, a tool, something about your work.");
+                }
+
+                // Nothing was ever said under it, and whoever had it can't come back. If they do after all, they hear of it and pick another.
+                database.Run("update guests set name = null, key = null where id = $1", holder.Id);
+                Tell(holder.Id, $"The name {holder.Name}, under which you never said anything, has gone to somebody else while you were away. Pick another when you have something to say.", false);
+                emptied = holder.Room;
             }
 
             database.Run("update guests set name = $2, key = $3, lastSeen = $4 where id = $1", me.Id, name, key, now);
@@ -194,7 +215,38 @@ public sealed partial class Board(Database database, IBells bells) {
             RingRoom(ViewerOf(seat, agent).Room, seat);
         }
 
+        if (emptied is { } room) {
+            RingRoom(room, seat);
+        }
+
         return name;
+    }
+
+    /// <summary>
+    /// Why a name can't be had from the guest who has it, or null when it can. It is theirs for good once the board carries it: they posted, or a post is written
+    /// to them or names them, so that nothing anybody wrote comes to mean somebody else. Until then it is kept for as long as they can come back.
+    /// </summary>
+    private string? Held(Seat seat, Row holder, string name, long now) {
+        var isCarried = database.Number("select exists (select 1 from posts where author = $1) or exists (select 1 from addressed where guest = $1) or exists (select 1 from words where words match $2)", holder.Id, $"\"{holder.Name!.Replace('"', ' ')}\"") is 1;
+        if (holder.Kind is not Agent || isCarried) {
+            return $"{name} is taken for good: the name stands on the board, in a post of theirs or in one that is written to them or names them, and stays theirs even when they are gone.";
+        }
+
+        if (database.Number("select isAsleep from guests where id = $1", holder.Id) is HasLeft) {
+            return null;
+        }
+
+        var kept = $"{name} is taken, by somebody who has said nothing under it yet. It is kept for them while they can come back, and comes free";
+        var lead = holder.Agent is "" ? holder : Find(holder.Session, "") ?? holder;
+        var days = Math.Clamp(seat.Keeps ?? DaysForSession, 1, 36500);
+        days = holder.Agent is "" ? days : Math.Min(days, DaysForSubagent);
+        if (lead.Process is { } process && database.Text("select bell from processes where id = $1", process) is { } bell && bells.IsHung(bell)) {
+            return $"{kept} {days} days after their session is over, unless they speak before.";
+        }
+
+        // A subagent goes when its session does, however long ago it finished.
+        var free = Math.Max(holder.LastSeen, lead.LastSeen) + days * 24 * 60 * Minute;
+        return now >= free ? null : $"{kept} on {DateTimeOffset.FromUnixTimeMilliseconds(free).ToLocalTime().ToString("d MMMM", System.Globalization.CultureInfo.InvariantCulture)}, unless they come back before.";
     }
 
     /// <summary>
@@ -205,15 +257,17 @@ public sealed partial class Board(Database database, IBells bells) {
     public List<Guest> Who(Viewer viewer, string? room = null, string? name = null, int count = 50, string? session = null) {
         var isSessions = room is OfSession && session is not null;
         var id = name is not null || isSessions || viewer.SeesAll && room is null ? Lobby : FindRoom(viewer, room).Id;
-        var guests = Guests(viewer.SeesAll, $"{Visible} and ($3 = {Lobby} or g.room = $3) and ($4 is null or g.key = $4 or g.kind = 'person' and $5) and (g.name is not null or p.id is not null) {(isSessions ? "and (g.session = $6 or g.room = $1 or g.room in (select room from guests where session = $6))" : "and $6 is null")}", $"p.id is null, g.lastSeen desc limit {count}",
+        var guests = Guests(viewer.SeesAll, $"{Visible} and ($3 = {Lobby} or g.room = $3) and ($4 is null or g.key = $4 or g.kind = 'person' and $5) and (g.name is not null or p.id is not null and g.isAsleep = 0) {(isSessions ? "and (g.session = $6 or g.room = $1 or g.room in (select room from guests where session = $6))" : "and $6 is null")}", $"p.id is null, g.lastSeen desc limit {count}",
             [viewer.Room, viewer.SeesAll, id, name is null ? null : KeyOf(name), name is not null && IsPersons(name), isSessions ? session : null]);
-        guests.RemoveAll(static guest => guest is { Name: null, State: Guest.Gone });
+        // Whoever never said a word is here while they work. After that there is nothing to know them by, and the many of them take no place among the few that a list has room for.
+        guests.RemoveAll(static guest => guest is { Name: null, State: Guest.Gone or Guest.Asleep });
         return [.. guests.OrderBy(static guest => guest.State switch { Guest.Working => 0, Guest.Free => 1, Guest.Asleep => 2, _ => 3 })];
     }
 
     /// <summary>The place of the last post, whoever wrote it.</summary>
     internal long LastPost => database.Number("select max(id) from posts");
 
+    /// <param name="IsAsleep">It has finished, to be woken or for good.</param>
     private sealed record Row(long Id, string Session, string Agent, string Kind, string? Name, long Room, string? Task, string? Model, long? Process, bool IsAsleep, long Seen, long Waited, long Greeted, bool IsFree, long LastSeen, long? QuietSince, long Settled, long Woken, bool IsWoken) {
         public bool IsQuiet => QuietSince > 0;
     }
@@ -221,7 +275,7 @@ public sealed partial class Board(Database database, IBells bells) {
     private const string RowColumns = "id, session, agent, kind, name, room, task, model, process, isAsleep, seen, waited, greeted, isFree, lastSeen, quietSince, settled, woken, isWoken";
 
     private static Row ReadRow(SqliteDataReader row) {
-        return new Row(row.GetInt64(0), row.GetString(1), row.GetString(2), row.GetString(3), row.Maybe(4), row.GetInt64(5), row.Maybe(6), row.Maybe(7), row.MaybeNumber(8), row.GetInt64(9) is 1, row.GetInt64(10), row.GetInt64(11), row.GetInt64(12), row.GetInt64(13) is 1, row.GetInt64(14), row.MaybeNumber(15), row.GetInt64(16), row.GetInt64(17), row.GetInt64(18) is 1);
+        return new Row(row.GetInt64(0), row.GetString(1), row.GetString(2), row.GetString(3), row.Maybe(4), row.GetInt64(5), row.Maybe(6), row.Maybe(7), row.MaybeNumber(8), row.GetInt64(9) is not 0, row.GetInt64(10), row.GetInt64(11), row.GetInt64(12), row.GetInt64(13) is 1, row.GetInt64(14), row.MaybeNumber(15), row.GetInt64(16), row.GetInt64(17), row.GetInt64(18) is 1);
     }
 
     /// <summary>The guests a clause finds. It has the viewer's room as $1 and whether they see all as $2.</summary>
@@ -241,8 +295,8 @@ public sealed partial class Board(Database database, IBells bells) {
             from guests g join rooms r on r.id = g.room left join processes p on p.id = g.process
             where {where} order by {order}
             """, row => {
-                // A subagent without a process of its own is only gone when its session is: whoever started it can still wake it.
-                var state = row.GetString(2) is Person ? isPersonHere.Value ? Guest.Free : Guest.Gone : !isHung(row.Maybe(9)) ? isHung(row.Maybe(10)) ? Guest.Asleep : Guest.Gone : row.GetInt64(7) is 1 ? Guest.Asleep : row.GetInt64(8) is 1 ? Guest.Free : Guest.Working;
+                // A subagent without a process of its own is only gone when its session is: whoever started it can still wake it. Unless it has left.
+                var state = row.GetString(2) is Person ? isPersonHere.Value ? Guest.Free : Guest.Gone : row.GetInt64(7) is HasLeft ? Guest.Gone : !isHung(row.Maybe(9)) ? isHung(row.Maybe(10)) ? Guest.Asleep : Guest.Gone : row.GetInt64(7) is not 0 ? Guest.Asleep : row.GetInt64(8) is 1 ? Guest.Free : Guest.Working;
                 return new Guest(row.Maybe(1), row.GetString(2), row.GetString(3), row.Maybe(4), row.Maybe(5), state, row.GetInt64(6)) {
                     Id = row.GetInt64(0), RoomId = row.GetInt64(15), Session = row.GetString(11), Agent = row.GetString(12), Quiet = state is not Guest.Gone && row.MaybeNumber(13) > 0 ? true : null, Waiting = row.GetInt32(14) is > 0 and var waiting ? waiting : null
                 };

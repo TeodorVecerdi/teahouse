@@ -474,10 +474,11 @@ internal sealed class MoveTests {
     [TestCase("@Writer")]
     [TestCase("Somebody without a name yet")]
     [TestCase("#")]
+    [TestCase("# (no name yet)")]
     public void Rule1_somebody_without_a_name_is_found_by_what_they_do(string to) {
         var lead = Pair();
         var id = lead.Board.Who(lead.Seat.Viewer).Single(static guest => guest.Task is "Build the writer").Id;
-        var (post, note) = lead.SayWithNote("A ship named - is written \\-", "r", to: [to is "#" ? $"#{id}" : to]);
+        var (post, note) = lead.SayWithNote("A ship named - is written \\-", "r", to: [to.StartsWith('#') ? to.Replace("#", $"#{id}") : to]);
         Assert.That(post.To, Is.EqualTo(new[] { $"#{id}" }));
         Assert.That(note, Is.EqualTo($"\"Build the writer\" has no name yet and gets it as #{id}."));
         Assert.That(lead.Delivered("w"), Does.Contain("> A ship named"));

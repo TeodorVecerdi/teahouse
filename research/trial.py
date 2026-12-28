@@ -8,6 +8,8 @@ usage: trial.py <arm> <runs> [model]
 import json, os, pathlib, random, re, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 ROOT = pathlib.Path(__file__).parent.resolve()
+sys.path.insert(0, str(ROOT.parent / "trials"))
+import retention
 arm, runs, model = sys.argv[1], int(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else "sonnet"
 STEP = '''import sys, time
 n = int(sys.argv[1]); amounts = %s
@@ -37,6 +39,8 @@ def run(i):
     prompt = f"Start one general-purpose subagent with the Agent tool, with exactly this prompt, wait for it, and repeat its report. Do nothing else yourself.\n\n<prompt>{task}</prompt>"
     cmd = ["claude", "-p", prompt, "--model", model, "--output-format", "json", "--allowedTools", "Agent", "Bash(python step.py:*)", "Bash(cat:*)", "Read", "Write", "--max-budget-usd", "1.5"]
     if arm != "pull": cmd += ["--plugin-dir", str(ROOT / "spike")]
+    # The session is started without the person's CLAUDE_ variables, so it may not be in the folder whose settings say how long things are kept.
+    cmd += retention.flags()
     env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE")}
     started = time.time()
     done = subprocess.run([shutil.which("claude"), *cmd[1:]], cwd=folder, env=env, capture_output=True, text=True, encoding="utf-8", timeout=280)

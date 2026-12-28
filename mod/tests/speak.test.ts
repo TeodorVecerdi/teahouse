@@ -87,6 +87,13 @@ test('a list of guests has rooms, those at work first, and few of the many who a
   expect(list.split('\n')).toEqual(['secret:', '(no name yet), working: "count Quad, free"', ...[0, 1, 2, 3, 4].map(i => `Ember ${i}, gone`), 'and 2 more who are gone', '', 'atlas:', 'Quad, free: layout', '#7 (no name yet), free'])
 })
 
+test('somebody at work who has not been heard from for long is listed with since when', () => {
+  const now = new Date(2026, 11, 28, 18, 0).getTime()
+  const at = (minutes: number) => now - minutes * 60_000
+  const list = guestList([{ state: 'working', id: 40, task: 'implement:kinds', lastSeen: at(94) }, { state: 'working', id: 54, task: 'implement:box', lastSeen: at(2) }, { state: 'free', name: 'Tally', lastSeen: at(600) }] as never, now)
+  expect(list.split('\n')).toEqual(['#54 (no name yet), working: implement:box', '#40 (no name yet), working, not heard from since 16:26: implement:kinds', 'Tally, free'])
+})
+
 test('/tea who all is for the person, and stays out of what a model reads', async ($, on) => {
   const tea = teahouse(on)
   const guests = [

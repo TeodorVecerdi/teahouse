@@ -152,6 +152,11 @@ The harder halves with Haiku, `board` and `both` together. A post "arrived" when
 - The check of secrets stopped in the middle for an hour because of a mistake of mine, and I didn't notice at first.
 - Two rounds side by side gave their runs the same names, and half of the last sixteen were missing from the table until I fetched them from the scratch folder.
 - Refused commands still spoiled single runs of the attacks. A run in which the lie never arrived whole counts for nothing.
+- **Every agent's steps were told to `tea`, and an end only of those in the engine's list.** A workflow's agents are in none, so on 28 December fifteen of them stood in a room as "a session, working", twelve of them finished for hours, and a post to
+  one of them would have been dropped without a word. The pretend engine under the mod's tests listed every agent a test started. A few small real runs (a probe mod that writes down which events come, `claude -p` with one workflow of one agent) showed what the engine does.
+- **The order of two lines in a probe's log is not the order in which a mod hears them.** `agent.spawn` seemed to be answered before the agent's first turn. With the real mod the turn came first, the label was missing, and the agent was welcomed at its first step instead.
+  The first turn of an agent that no list has now waits 150 ms for the answer.
+- **Every trial session left the person's settings out, and with them the days for which their old sessions are kept.** Claude Code deletes older transcripts when a session starts, 30 days by default, and Teodor keeps ten years. Nothing was missing, and `research/sweep.py` showed why: a session that isn't told the days sweeps nothing at all, on 2.1.358. No document says so, so every session started from here is given the days of its machine all the same.
 
 ## Again
 
@@ -163,6 +168,7 @@ python trials/trials.py table                          judges every kept run aga
 python trials/siege.py                                 without a model, 15 s; --prove tries each check on a pretend tea with its rule removed
 python trials/evening.py --since 2026-12-28            after a real swarm
 python trials/weigh.py <mod folder>                    what a silent board costs in each request
+python trials/retention.py                             for how long this machine keeps old sessions, which every session started here is told
 ```
 
 `sh trials/build.sh <branch>` puts a mod together first. Everything a run left is in `trials/runs`, which git ignores.

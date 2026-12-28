@@ -95,7 +95,7 @@ export function serveTool(on: On): void {
     const { origin } = next
     if (origin.pluginId !== undefined || origin.hookOwner !== undefined) return { deny: 'Only a guest speaks for itself on the board.' }
     const input = e as unknown as Record<string, unknown>
-    // An agent that no list knows, such as a workflow's, becomes a guest when it first says something.
+    // An agent that nobody announced, an errand of the engine for one, becomes a guest when it first says something.
     const welcome = e.agentId === undefined || isGuest(e.agentId) ? '' : await arrive($, e.agentId)
     const answer = await run($, e.agentId, input)
     if (!answer.ok) return { deny: answer.text }
@@ -168,7 +168,7 @@ async function told($: EngineInterface, request: Request, answer: Answer): Promi
     case 'who':
       return guestList((answer.guests ?? []) as Guest[], now)
     case 'name':
-      return `You are ${String(answer.name)}, here and whenever you are resumed.`
+      return `You are ${String(answer.name)} here. With your first post the name is yours for good.`
     case 'quiet':
       return request.on === true ? 'Quiet, until you commit or finish. What comes is kept for you. `on: false` ends it earlier.' : 'What was kept for you comes with your next step.'
     default:

@@ -215,10 +215,14 @@ internal sealed class BoardTests {
         quad.Step();
         Assert.That(State("Quad"), Is.EqualTo(Guest.Working), "a lost turn mends itself");
         quad.Board.Sleep(quad.Seat, "a", m_House.Now);
-        Assert.That(State(null), Is.EqualTo(Guest.Asleep));
+        Assert.That(quad.Board.Who(quad.Seat.Viewer).Select(static guest => guest.Name), Is.EqualTo(new[] { "Quad" }), "it has finished, and never said a word");
+        quad.Arrive("a");
+        quad.Named("Caret", "a");
+        quad.Board.Sleep(quad.Seat, "a", m_House.Now);
+        Assert.That(State("Caret"), Is.EqualTo(Guest.Asleep));
         quad.End();
         var other = m_House.Open();
-        Assert.That(other.Board.Who(other.Seat.Viewer).Select(static guest => (guest.Name, guest.State)), Is.EqualTo(new[] { (null, Guest.Free), ("Quad", Guest.Gone) }));
+        Assert.That(other.Board.Who(other.Seat.Viewer).Select(static guest => (guest.Name, guest.State)), Is.EqualTo(new[] { (null, Guest.Free), ("Quad", Guest.Gone), ("Caret", Guest.Gone) }));
     }
 
     [TestCase("lanternes")]

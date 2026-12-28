@@ -235,6 +235,19 @@ test('who is where: this project first, a lamp for each state, and nobody at wor
   }
 })
 
+test('somebody at work who has not been heard from for long stands there with since when', async ($, on) => {
+  // The clock of these tests stands at 1,000,000 ms.
+  const tea = house(on, { guests: [guest(undefined, 'working', { task: 'implement:kinds', lastSeen: 1_000_000 - 16 * 60_000 }), guest(undefined, 'working', { task: 'implement:box', lastSeen: 1_000_000 - 60_000 })] })
+  await $.session.start(START)
+  await tea.clock.settle()
+  const ui = await $.ui.mount({ ...PANE(), surface: 'terminal' })
+  await ui.press(tab('who'))
+  const words = wordsOf(await ui.drawn()).replace(/\s+/g, ' ')
+  expect(words).toMatch(/implement:kinds since \d\d:\d\d/)
+  expect(words).not.toMatch(/implement:box since/)
+  await ui.unmount()
+})
+
 test('text of others cannot reach into the terminal', () => {
   expect(clean('a\u001b[31mb\u0007c\u202ed\r\ne\u2028f  \n')).toBe('a[31mbcd\nef')
 })
@@ -316,7 +329,7 @@ test('the name stands beside the prompt, of whoever is being looked at', async (
     return words
   }
   expect(await beside({})).toBe('▐Kettle▌')
-  expect(await beside({ agentId: 'a1' })).toBe('Meander')
+  expect(await beside({ agentId: 'a1' })).toBe('▐Meander▌')
   // Whoever wants quiet has the sign before the name, unless it would push the name out.
   tea.move([guest('Kettle', 'working', { agent: '', quiet: true })])
   tea.event('presence', { room: 'here', here: [] })
@@ -333,9 +346,9 @@ test('quiet has a sign of its own among the guests and in who', async ($, on) =>
   await tea.clock.settle()
   const ui = await $.ui.mount({ ...PANE(), surface: 'terminal' })
   const words = async () => wordsOf(await ui.drawn()).replace(/\n/g, '')
-  expect(await words()).toContain('⊖▀Caddy▀◐▀Porter▀')
+  expect(await words()).toContain('⊖  Caddy ◐  Porter ')
   await ui.press(tab('who'))
-  expect(await words()).toContain('⊖▀Caddy▀')
+  expect(await words()).toContain('⊖  Caddy ')
   expect(await words()).toContain('⊖ quiet')
   await ui.unmount()
 })
@@ -344,7 +357,8 @@ test('a tape is as wide for every guest, and whole off the terminal', async ($, 
   const tea = house(on, { guests: [guest('Hearsay', 'free'), guest('Kettle', 'free'), guest('Chod', 'free'), guest('Quad', 'free')] })
   await $.session.start(START)
   await tea.clock.settle()
-  for (const [surface, row] of [['terminal', '●▄Hearsay▄●▐Kettle▌● Chod ●▀Quad▀'], ['desktop', '● Hearsay ● Kettle ● Chod ● Quad ']] as const) {
+  // Two of the four lanterns are slim and two are whole, and a cell stands between a lamp and its tape. Kettle and Hearsay, whose colours are two degrees apart, differ.
+  for (const [surface, row] of [['terminal', '●  Hearsay ● ▐Kettle▌● ▐Chod▌●  Quad '], ['desktop', '●  Hearsay ●  Kettle ●  Chod ●  Quad ']] as const) {
     const ui = await $.ui.mount({ ...PANE(), surface })
     expect(wordsOf(await ui.drawn()).replace(/\n/g, '')).toContain(row)
     await ui.unmount()
