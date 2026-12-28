@@ -17,6 +17,14 @@ test('the main loop gets its arrival with its first turn, and nothing before', a
   expect(tea.rows()).toEqual(['main: Welcome.'])
 })
 
+test('tea hears for how long the engine keeps a session that is over, when that is set', async ($, on) => {
+  const tea = teahouse(on)
+  on('settings.read', () => ({ value: { cleanupPeriodDays: 3650 } }) as never)
+  await $.session.start(START)
+  await tea.clock.settle()
+  expect(tea.asked('open')[0]?.keeps).toBe(3650)
+})
+
 test('what is held comes before the prompt that starts the turn, and not into a running one or with a command', async ($, on) => {
   const tea = teahouse(on)
   const prompt = { text: 'hi', wait: false, origin: { kind: 'composer' } } as const

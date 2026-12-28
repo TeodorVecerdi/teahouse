@@ -167,7 +167,7 @@ internal sealed class Serve(Board board, Bell bell, TextReader input, Stream out
                 board.Leave(m_Seat, now);
             }
 
-            var (seat, room, arrival) = board.Open(request.Needs("session"), request.Needs("cwd"), request.Text("model"), request.Is("interactive"), request.Text("person"), bell.Name, now);
+            var (seat, room, arrival) = board.Open(request.Needs("session"), request.Needs("cwd"), request.Text("model"), request.Is("interactive"), request.Text("person"), bell.Name, now, request.Number("keeps") is > 0 and <= 36500 and var keeps ? (int)keeps : null);
             m_Seat = seat;
             return ok with { Room = room, Arrival = arrival };
         }

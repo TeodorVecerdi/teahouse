@@ -63,7 +63,7 @@ export async function begin($: EngineInterface, house: House): Promise<void> {
     greeting: async () => {
       session = await $.session.id()
       person ||= await nameOfPerson($)
-      return { do: 'open', session, cwd: await $.session.root(), model: await $.session.model(), interactive: house.isInteractive, person }
+      return { do: 'open', session, cwd: await $.session.root(), model: await $.session.model(), interactive: house.isInteractive, person, keeps: await daysKept($) }
     },
     opened: answer => {
       if (typeof answer.arrival === 'string' && answer.arrival !== '') held.unshift({ text: answer.arrival })
@@ -356,6 +356,12 @@ async function notify($: EngineInterface, title: string, text: string): Promise<
   // Whoever is looking at the terminal gets it there.
   const isSent = focus !== 'focused' && (await $.ui.notify(text, { title })).isSent
   if (!isSent) $.ui.toast(`${title}: ${text}`)
+}
+
+/** For how many days the engine keeps the record of a session that is over. That long somebody can come back, and `tea` keeps a name for them that they haven't used. */
+async function daysKept($: EngineInterface): Promise<number | undefined> {
+  const days: unknown = await $.settings.read({ key: 'cleanupPeriodDays' }).catch(() => undefined)
+  return typeof days === 'number' && days >= 1 ? Math.floor(days) : undefined
 }
 
 /** Asking git takes half a second when a session starts, so it's asked once for all of them. The setting goes before it. */

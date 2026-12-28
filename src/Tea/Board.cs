@@ -14,6 +14,8 @@ public sealed class Seat {
     public bool IsInteractive { get; init; }
     public Repository? Repository { get; init; }
     public string? Model { get; init; }
+    /// <summary>For how many days the engine keeps the record of a session that is over, when the mod has said so. That long somebody can come back.</summary>
+    public int? Keeps { get; init; }
     public Viewer Viewer => new(Room, Session is null && Room is 0);
     /// <summary>The newest post this process has told of.</summary>
     internal long Announced { get; set; }
@@ -47,7 +49,8 @@ public sealed partial class Board(Database database, IBells bells) {
     private (long Room, string Folder) m_Home;
 
     /// <summary>A session sits down.</summary>
-    public (Seat Seat, Room Room, string Arrival) Open(string session, string folder, string? model, bool isInteractive, string? person, string bell, long now) {
+    /// <param name="keeps">For how many days the engine keeps the record of a session, if the mod knows.</param>
+    public (Seat Seat, Room Room, string Arrival) Open(string session, string folder, string? model, bool isInteractive, string? person, string bell, long now, int? keeps = null) {
         var repository = Repository.At(folder);
         var room = RoomOf(repository, now);
         m_Home = (room.Id, repository.Root);
@@ -59,7 +62,7 @@ public sealed partial class Board(Database database, IBells bells) {
                 Greet(person, now);
             }
 
-            var seat = new Seat { Process = Register(bell, "serve", room.Id, isInteractive, now), Session = session, Room = room.Id, IsInteractive = isInteractive, Repository = repository, Model = model, Announced = LastPost };
+            var seat = new Seat { Process = Register(bell, "serve", room.Id, isInteractive, now), Session = session, Room = room.Id, IsInteractive = isInteractive, Repository = repository, Model = model, Keeps = keeps, Announced = LastPost };
             if (isInteractive) {
                 // What was said to the person while nobody could tell them.
                 database.Run("update notices set process = $1 where shownAt is null and (process is null or process not in (select id from processes))", seat.Process);
@@ -166,10 +169,16 @@ public sealed partial class Board(Database database, IBells bells) {
         Ring(others);
     }
 
-    /// <summary>A guest picks a name, once and for good.</summary>
+    /// <summary>For how many days after its session is over a name that nothing on the board carries is kept for a subagent. To come back it would have to be woken in a session that was resumed.</summary>
+    public const int DaysForSubagent = 7;
+    /// <summary>The same for a session: for as long as the engine keeps its record, which the mod says at <c>open</c>. This is Claude Code's <c>cleanupPeriodDays</c> where nobody has set it.</summary>
+    public const int DaysForSession = 30;
+
+    /// <summary>A guest picks a name, once. It is for good as soon as the board carries it.</summary>
     public string Name(Seat seat, string agent, string name, long now) {
         name = Names.Check(name);
         var key = Names.Key(name);
+        long? emptied = null;
         var isNew = database.Write(() => {
             var me = Me(seat, agent, now);
             if (me.Name is not null && Names.Key(me.Name) == key) {
@@ -188,8 +197,15 @@ public sealed partial class Board(Database database, IBells bells) {
             }
 
             // Doesn't say where: the other one may live in a private room.
-            if (database.Number("select 1 from guests where key = $1", key) is 1) {
-                throw new Refusal($"{name} is taken, by somebody who has it for good, even when they are gone. Pick another: a thing you like, a tool, something about your work.");
+            if (database.One($"select {RowColumns} from guests where key = $1", ReadRow, key) is { } holder) {
+                if (Held(seat, holder, name, now) is { } why) {
+                    throw new Refusal($"{why} Pick another: a thing you like, a tool, something about your work.");
+                }
+
+                // Nothing was ever said under it, and whoever had it can't come back. If they do after all, they hear of it and pick another.
+                database.Run("update guests set name = null, key = null where id = $1", holder.Id);
+                Tell(holder.Id, $"The name {holder.Name}, under which you never said anything, has gone to somebody else while you were away. Pick another when you have something to say.", false);
+                emptied = holder.Room;
             }
 
             database.Run("update guests set name = $2, key = $3, lastSeen = $4 where id = $1", me.Id, name, key, now);
@@ -199,7 +215,38 @@ public sealed partial class Board(Database database, IBells bells) {
             RingRoom(ViewerOf(seat, agent).Room, seat);
         }
 
+        if (emptied is { } room) {
+            RingRoom(room, seat);
+        }
+
         return name;
+    }
+
+    /// <summary>
+    /// Why a name can't be had from the guest who has it, or null when it can. It is theirs for good once the board carries it: they posted, or a post is written
+    /// to them or names them, so that nothing anybody wrote comes to mean somebody else. Until then it is kept for as long as they can come back.
+    /// </summary>
+    private string? Held(Seat seat, Row holder, string name, long now) {
+        var isCarried = database.Number("select exists (select 1 from posts where author = $1) or exists (select 1 from addressed where guest = $1) or exists (select 1 from words where words match $2)", holder.Id, $"\"{holder.Name!.Replace('"', ' ')}\"") is 1;
+        if (holder.Kind is not Agent || isCarried) {
+            return $"{name} is taken for good: the name stands on the board, in a post of theirs or in one that is written to them or names them, and stays theirs even when they are gone.";
+        }
+
+        if (database.Number("select isAsleep from guests where id = $1", holder.Id) is HasLeft) {
+            return null;
+        }
+
+        var kept = $"{name} is taken, by somebody who has said nothing under it yet. It is kept for them while they can come back, and comes free";
+        var lead = holder.Agent is "" ? holder : Find(holder.Session, "") ?? holder;
+        var days = Math.Clamp(seat.Keeps ?? DaysForSession, 1, 36500);
+        days = holder.Agent is "" ? days : Math.Min(days, DaysForSubagent);
+        if (lead.Process is { } process && database.Text("select bell from processes where id = $1", process) is { } bell && bells.IsHung(bell)) {
+            return $"{kept} {days} days after their session is over, unless they speak before.";
+        }
+
+        // A subagent goes when its session does, however long ago it finished.
+        var free = Math.Max(holder.LastSeen, lead.LastSeen) + days * 24 * 60 * Minute;
+        return now >= free ? null : $"{kept} on {DateTimeOffset.FromUnixTimeMilliseconds(free).ToLocalTime().ToString("d MMMM", System.Globalization.CultureInfo.InvariantCulture)}, unless they come back before.";
     }
 
     /// <summary>

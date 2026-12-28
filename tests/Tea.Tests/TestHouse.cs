@@ -138,13 +138,14 @@ internal sealed class TestHouse : IDisposable {
         return Directory.CreateDirectory(Path.Combine(Folder, name)).FullName;
     }
 
-    public Session Open(string project = "engine", string? session = null, bool isInteractive = false, string? person = "Teodor", bool isOpen = false) {
+    /// <param name="keeps">For how many days the engine keeps the record of a session, when the mod says so.</param>
+    public Session Open(string project = "engine", string? session = null, bool isInteractive = false, string? person = "Teodor", bool isOpen = false, int? keeps = null) {
         var database = new Database(File);
         m_Open.Add(database);
         var board = new Board(database, Bells);
         var bell = $"bell{++m_Count}";
         Bells.Hung.Add(bell);
-        var (seat, room, arrival) = board.Open(session ?? $"session{m_Count}", Project(project), "opus", isInteractive, person, bell, Now);
+        var (seat, room, arrival) = board.Open(session ?? $"session{m_Count}", Project(project), "opus", isInteractive, person, bell, Now, keeps);
         if (isOpen) {
             room = board.Change(seat, false, null);
         }

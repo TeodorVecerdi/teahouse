@@ -416,6 +416,7 @@ internal sealed class RuleTests {
     [Test]
     public void Rule10_a_name_is_one_persons_for_good() {
         var quad = m_House.Open().Named("Quad");
+        quad.Say("Here I am.");
         quad.End();
         m_House.Now += 86_400_000L * 400;
         var other = m_House.Open("elsewhere");

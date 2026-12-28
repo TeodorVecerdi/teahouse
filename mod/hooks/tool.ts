@@ -168,7 +168,7 @@ async function told($: EngineInterface, request: Request, answer: Answer): Promi
     case 'who':
       return guestList((answer.guests ?? []) as Guest[], now)
     case 'name':
-      return `You are ${String(answer.name)}, here and whenever you are resumed.`
+      return `You are ${String(answer.name)} here. With your first post the name is yours for good.`
     case 'quiet':
       return request.on === true ? 'Quiet, until you commit or finish. What comes is kept for you. `on: false` ends it earlier.' : 'What was kept for you comes with your next step.'
     default:
