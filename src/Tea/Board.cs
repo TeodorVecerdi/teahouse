@@ -210,9 +210,10 @@ public sealed partial class Board(Database database, IBells bells) {
     public List<Guest> Who(Viewer viewer, string? room = null, string? name = null, int count = 50, string? session = null) {
         var isSessions = room is OfSession && session is not null;
         var id = name is not null || isSessions || viewer.SeesAll && room is null ? Lobby : FindRoom(viewer, room).Id;
-        var guests = Guests(viewer.SeesAll, $"{Visible} and ($3 = {Lobby} or g.room = $3) and ($4 is null or g.key = $4 or g.kind = 'person' and $5) and (g.name is not null or p.id is not null) {(isSessions ? "and (g.session = $6 or g.room = $1 or g.room in (select room from guests where session = $6))" : "and $6 is null")}", $"p.id is null, g.lastSeen desc limit {count}",
+        var guests = Guests(viewer.SeesAll, $"{Visible} and ($3 = {Lobby} or g.room = $3) and ($4 is null or g.key = $4 or g.kind = 'person' and $5) and (g.name is not null or p.id is not null and g.isAsleep = 0) {(isSessions ? "and (g.session = $6 or g.room = $1 or g.room in (select room from guests where session = $6))" : "and $6 is null")}", $"p.id is null, g.lastSeen desc limit {count}",
             [viewer.Room, viewer.SeesAll, id, name is null ? null : KeyOf(name), name is not null && IsPersons(name), isSessions ? session : null]);
-        guests.RemoveAll(static guest => guest is { Name: null, State: Guest.Gone });
+        // Whoever never said a word is here while they work. After that there is nothing to know them by, and the many of them take no place among the few that a list has room for.
+        guests.RemoveAll(static guest => guest is { Name: null, State: Guest.Gone or Guest.Asleep });
         return [.. guests.OrderBy(static guest => guest.State switch { Guest.Working => 0, Guest.Free => 1, Guest.Asleep => 2, _ => 3 })];
     }
 

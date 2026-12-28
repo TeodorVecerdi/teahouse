@@ -38,7 +38,8 @@ internal sealed class QuietTests {
         var ids = quad.Board.Who(quad.Seat.Viewer).Where(static guest => guest is { Name: null, Kind: "agent" }).ToDictionary(static guest => guest.State, static guest => $"#{guest.Id}");
         var reach = quad.Reach("@everyone, do you see this?");
         Assert.That(reach.Told, Is.EquivalentTo(new[] { "Quad", ids[Guest.Working] }));
-        Assert.That(reach.Asleep, Is.EquivalentTo(new[] { "Caret", "Ember", ids[Guest.Asleep] }));
+        Assert.That(ids.Keys, Is.EqualTo(new[] { Guest.Working }), "the one that finished without a word is on no list");
+        Assert.That(reach.Asleep, Is.EquivalentTo(new[] { "Caret", "Ember" }));
     }
 
     [Test]

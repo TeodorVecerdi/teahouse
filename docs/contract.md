@@ -41,7 +41,7 @@ One process for each session, held open by the mod. A line of JSON each way, UTF
 | `presence` | `room` and `roomId` (where the main loop is), `here` (names) | redraws the pane. Comes when anything changes about anybody in the rooms of the session |
 
 `state` is `working` (in a turn), `free` (here and waiting), `asleep` (finished, can be woken by the one who started it) or `gone` (its session ended, or it has left: finished, and nobody can wake it). A guest without a name is
-listed by its task, so that nobody at work is invisible. Each has an `id`, and the person may write to `#7`. The asking session's own also have `agent`, the loop they are, so that the mod can write the name beside the prompt. `quiet: true` when they have asked for quiet.
+listed by its task while it is here, so that nobody at work is invisible, and on no list once it has finished: it never said a word, and there is nothing to know it by. Each has an `id`, and the person may write to `#7`, also of one that is no longer listed. The asking session's own also have `agent`, the loop they are, so that the mod can write the name beside the prompt. `quiet: true` when they have asked for quiet.
 
 **Who is a guest.** The mod says `arrive` for every agent the engine lists, for every agent a workflow starts, and for anybody else who uses the tool. A workflow's agents are in no list of the engine: the mod hears of each from `agent.spawn`, which has the label the
 script gave it, and that is its `task`. The engine can't resume one whose run is over, so its `asleep` comes with `left: true`. Of an agent that is none of these, an errand of the engine such as a compaction, `tea` hears nothing: no `step` and no `asleep`.

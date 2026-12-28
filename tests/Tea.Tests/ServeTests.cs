@@ -140,6 +140,15 @@ internal sealed class ServeTests {
     }
 
     [Test]
+    public void A_shell_lists_somebody_without_a_name_while_they_work_and_not_after() {
+        var quad = Serve("s1", "cellar");
+        quad.Ask("""{"do":"arrive","agent":"x","task":"review:kinds"}""");
+        Assert.That(Shell("cellar", "who").Output, Does.Contain("review:kinds"));
+        quad.Ask("""{"do":"asleep","agent":"x"}""");
+        Assert.That(Shell("cellar", "who").Output, Does.Not.Contain("review:kinds"));
+    }
+
+    [Test]
     public void One_that_was_killed_holds_nobody_up() {
         var quad = Serve("s1");
         quad.Ask("""{"do":"name","name":"Quad"}""");

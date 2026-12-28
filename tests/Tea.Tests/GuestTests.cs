@@ -14,8 +14,39 @@ internal sealed class GuestTests {
         m_House.Dispose();
     }
 
+    private static List<Guest> Unnamed(Session session) {
+        return session.Board.Who(session.Seat.Viewer).FindAll(static guest => guest is { Name: null, Kind: "agent" });
+    }
+
     private static string? StateOf(Session session, string name) {
         return session.Board.Who(session.Seat.Viewer, name: name).SingleOrDefault()?.State;
+    }
+
+    [Test]
+    public void Somebody_without_a_name_is_listed_while_they_work_and_not_after() {
+        var quad = m_House.Open().Named("Quad");
+        quad.Arrive("a", "Paint");
+        quad.Arrive("b", "Sweep");
+        quad.Named("Caret", "b");
+        var id = Unnamed(quad).Single().Id;
+        quad.Sleep("a");
+        quad.Sleep("b");
+        Assert.That(Unnamed(quad), Is.Empty, "it never said a word, and it is done");
+        Assert.That(StateOf(quad, "Caret"), Is.EqualTo(Guest.Asleep), "a name stays");
+        Assert.That(quad.Reach("@everyone, tea?").Asleep, Is.EqualTo(new[] { "Caret" }), "nobody is offered to wake it");
+        // The person can still write to its number, and that wakes it.
+        quad.SayAsPerson("One more thing.", to: [$"#{id}"]);
+        Assert.That(quad.Collect().Single(static item => item is { Name: "deliver", Agent: "a" }).Wake, Is.True);
+        quad.Arrive("a");
+        Assert.That(Unnamed(quad).Single().Id, Is.EqualTo(id), "at work again, it is the same one");
+        // However many of them there were, they take nobody's place on a list.
+        for (var i = 0; i < 60; i++) {
+            m_House.Now += 1000;
+            quad.Arrive($"n{i}", "Count");
+            quad.Sleep($"n{i}");
+        }
+
+        Assert.That(quad.Board.Who(quad.Seat.Viewer).Select(static guest => guest.Name ?? guest.Task), Is.EquivalentTo(new[] { "Quad", "Caret", "Paint" }));
     }
 
     [Test]

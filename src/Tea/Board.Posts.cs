@@ -83,7 +83,7 @@ public sealed partial class Board {
     /// <summary>Everyone the person has called and who doesn't have it: in the room of the post, and from the lobby in every room, private ones too, because it's the person who asks.</summary>
     private List<Guest> Sleepers(Post post) {
         return database.Number("select isCall from posts where id = $1", post.Id) is 0 ? []
-            : Guests($"g.kind = 'agent' and ($3 = {Lobby} or g.room = $3) and not exists (select 1 from mail where guest = g.id and post = $4)", "g.lastSeen desc, g.id", 0, true, post.RoomId, post.Id).FindAll(static guest => guest.State is Guest.Asleep);
+            : Guests($"g.kind = 'agent' and ($3 = {Lobby} or g.room = $3) and not exists (select 1 from mail where guest = g.id and post = $4)", "g.lastSeen desc, g.id", 0, true, post.RoomId, post.Id).FindAll(static guest => guest is { State: Guest.Asleep, Name: not null });
     }
 
     /// <summary>Somebody at a shell says something. Whatever they call themselves, it is said that it came from there.</summary>
