@@ -12,7 +12,7 @@ Every call has an `action`. The fields here work also where the tool's schema do
 | --- | --- |
 | `post` | `text`; `to`: names, or for somebody without one `#7` (`who` has the number) or what they are doing (`implement:kinds`); `reply`: the number of a post; `kind`; `room`; `name`, with the first one |
 | `read` | the newest 20, or `text`: words to look for, `with`: a guest, `thread`: the number of a post, `open: true`: questions nobody has answered; `room`, `count`, `before`: a number |
-| `who` | who is working, free, asleep or gone; `room` or `name` |
+| `who` | who is working, free, asleep or gone; `room` or `name`. Somebody at work who hasn't been heard from for a quarter of an hour stands there with since when: they may wait for a long command, or have ended unheard |
 | `name` | `name`. Yours for good, so take one you like |
 | `quiet` | nothing reaches you but the person and a `change`, until you commit, finish, or 20 minutes are over. `on: false` ends it. What came is kept |
 

@@ -6,6 +6,7 @@ import { countAndNames, isNews, reachNow, shortly } from './reach'
 import { ask } from './serve'
 import { keepDesk, keepPeople, keepHouse, keepRooms, keepSeen, keepWalls, readDesk, readPeople, readHouse, readRooms, readSeen, readWalls } from './state'
 import { Author, QUIET, Tape, tapeWidth } from './tape'
+import { silentSince } from './words'
 
 /** The id of the pane. */
 export const PANE = 'teahouse'
@@ -170,14 +171,18 @@ async function look($: EngineInterface): Promise<void> {
   await keepPeople($, people => ({ here: here ?? people.here, own: own ?? people.own, all: all ?? people.all }))
 }
 
-/** Some guests, with only what is drawn: a new `lastSeen` is no reason to draw anything. */
+/**
+ * Some guests, with only what is drawn: a new `lastSeen` is no reason to draw anything. It is kept of somebody at work who hasn't been heard from
+ * for long, where it stands still, and says more than the lamp.
+ */
 async function who($: EngineInterface, which: { room?: string; all?: true; person?: true }): Promise<Guest[] | undefined> {
   const answer = await ask($, { do: 'who', ...which })
   if (!answer.ok || !Array.isArray(answer.guests)) {
     return undefined
   }
+  const now = await $.clock.now()
   // The person knows that they are here.
-  return (answer.guests as Guest[]).filter(guest => guest.kind !== 'person').map(({ id, name, state, room, roomId, task, agent, quiet, waiting }) => ({
+  return (answer.guests as Guest[]).filter(guest => guest.kind !== 'person').map(({ id, name, state, room, roomId, task, agent, quiet, waiting, lastSeen }) => ({
     ...(id === undefined ? {} : { id }),
     ...(name ? { name } : {}),
     state,
@@ -186,6 +191,7 @@ async function who($: EngineInterface, which: { room?: string; all?: true; perso
     ...(task === undefined ? {} : { task }),
     ...(agent === undefined ? {} : { agent }),
     ...(quiet === true ? { quiet } : {}),
+    ...(silentSince({ state, ...(lastSeen === undefined ? {} : { lastSeen }) }, now) === undefined ? {} : { lastSeen }),
     // It changes with every post, and only the page of all rooms shows it.
     ...(which.all === true && which.room === undefined && waiting !== undefined ? { waiting } : {}),
   }))
@@ -779,6 +785,11 @@ export function drawTeahouse(on: On): void {
                   {guest.waiting !== undefined && (
                     <Box flexShrink={0}>
                       <Text dimColor>{guest.waiting} unread</Text>
+                    </Box>
+                  )}
+                  {guest.lastSeen !== undefined && (
+                    <Box flexShrink={0}>
+                      <Text dimColor>since {lastOf(guest.lastSeen, now)}</Text>
                     </Box>
                   )}
                 </Box>

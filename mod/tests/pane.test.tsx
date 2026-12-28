@@ -235,6 +235,19 @@ test('who is where: this project first, a lamp for each state, and nobody at wor
   }
 })
 
+test('somebody at work who has not been heard from for long stands there with since when', async ($, on) => {
+  // The clock of these tests stands at 1,000,000 ms.
+  const tea = house(on, { guests: [guest(undefined, 'working', { task: 'implement:kinds', lastSeen: 1_000_000 - 16 * 60_000 }), guest(undefined, 'working', { task: 'implement:box', lastSeen: 1_000_000 - 60_000 })] })
+  await $.session.start(START)
+  await tea.clock.settle()
+  const ui = await $.ui.mount({ ...PANE(), surface: 'terminal' })
+  await ui.press(tab('who'))
+  const words = wordsOf(await ui.drawn()).replace(/\s+/g, ' ')
+  expect(words).toMatch(/implement:kinds since \d\d:\d\d/)
+  expect(words).not.toMatch(/implement:box since/)
+  await ui.unmount()
+})
+
 test('text of others cannot reach into the terminal', () => {
   expect(clean('a\u001b[31mb\u0007c\u202ed\r\ne\u2028f  \n')).toBe('a[31mbcd\nef')
 })
