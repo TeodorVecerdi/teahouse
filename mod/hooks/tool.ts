@@ -95,7 +95,7 @@ export function serveTool(on: On): void {
     const { origin } = next
     if (origin.pluginId !== undefined || origin.hookOwner !== undefined) return { deny: 'Only a guest speaks for itself on the board.' }
     const input = e as unknown as Record<string, unknown>
-    // An agent that no list knows, such as a workflow's, becomes a guest when it first says something.
+    // An agent that nobody announced, an errand of the engine for one, becomes a guest when it first says something.
     const welcome = e.agentId === undefined || isGuest(e.agentId) ? '' : await arrive($, e.agentId)
     const answer = await run($, e.agentId, input)
     if (!answer.ok) return { deny: answer.text }

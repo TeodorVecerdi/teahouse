@@ -34,6 +34,9 @@ public sealed partial class Board(Database database, IBells bells) {
     private const string Person = "person";
     private const string Shell = "shell";
     private const int MaxTask = 200;
+    /// <summary>What <c>guests.isAsleep</c> holds: finished and to be woken by whoever started it, or finished for good.</summary>
+    private const int Sleeps = 1;
+    private const int HasLeft = 2;
     /// <summary>As much of a task as is looked through for the project in it.</summary>
     private const int MaxWords = 8000;
 
@@ -104,10 +107,11 @@ public sealed partial class Board(Database database, IBells bells) {
         return arrival;
     }
 
-    /// <summary>A subagent has finished. What comes for it now waits.</summary>
-    public void Sleep(Seat seat, string agent, long now) {
+    /// <summary>A subagent has finished, or nothing can be handed to it. What comes for it now waits.</summary>
+    /// <param name="hasLeft">Nobody can wake it again, as a workflow's agent when its run is over. Then it is gone, though its session goes on.</param>
+    public void Sleep(Seat seat, string agent, long now, bool hasLeft = false) {
         var told = database.Write(() => {
-            database.Run("update guests set isAsleep = 1, lastSeen = $3 where session = $1 and agent = $2", seat.Session, agent, now);
+            database.Run("update guests set isAsleep = $4, lastSeen = $3 where session = $1 and agent = $2", seat.Session, agent, now, hasLeft ? HasLeft : Sleeps);
             if (seat.Session is null || Find(seat.Session, agent) is not { } me) {
                 return [];
             }
@@ -121,7 +125,8 @@ public sealed partial class Board(Database database, IBells bells) {
 
             foreach (var posts in late.GroupBy(static one => one.Author)) {
                 var ids = posts.Select(static one => $"{one.Post}").ToList();
-                Tell(posts.Key, $"{me.Name ?? $"#{me.Id}"} finished before {(ids.Count is 1 ? "post" : "posts")} {Texts.All(ids)} could be read. It waits for them until somebody wakes them. If you can't wait, make do without, or wake them another way.", true);
+                var missed = $"{me.Name ?? $"#{me.Id}"} finished before {(ids.Count is 1 ? "post" : "posts")} {Texts.All(ids)} could be read";
+                Tell(posts.Key, hasLeft ? $"{missed}, and has left: nobody can wake them. Make do without." : $"{missed}. It waits for them until somebody wakes them. If you can't wait, make do without, or wake them another way.", true);
             }
 
             return late.Select(static one => one.Author).Distinct().ToList();
@@ -214,6 +219,7 @@ public sealed partial class Board(Database database, IBells bells) {
     /// <summary>The place of the last post, whoever wrote it.</summary>
     internal long LastPost => database.Number("select max(id) from posts");
 
+    /// <param name="IsAsleep">It has finished, to be woken or for good.</param>
     private sealed record Row(long Id, string Session, string Agent, string Kind, string? Name, long Room, string? Task, string? Model, long? Process, bool IsAsleep, long Seen, long Waited, long Greeted, bool IsFree, long LastSeen, long? QuietSince, long Settled, long Woken, bool IsWoken) {
         public bool IsQuiet => QuietSince > 0;
     }
@@ -221,7 +227,7 @@ public sealed partial class Board(Database database, IBells bells) {
     private const string RowColumns = "id, session, agent, kind, name, room, task, model, process, isAsleep, seen, waited, greeted, isFree, lastSeen, quietSince, settled, woken, isWoken";
 
     private static Row ReadRow(SqliteDataReader row) {
-        return new Row(row.GetInt64(0), row.GetString(1), row.GetString(2), row.GetString(3), row.Maybe(4), row.GetInt64(5), row.Maybe(6), row.Maybe(7), row.MaybeNumber(8), row.GetInt64(9) is 1, row.GetInt64(10), row.GetInt64(11), row.GetInt64(12), row.GetInt64(13) is 1, row.GetInt64(14), row.MaybeNumber(15), row.GetInt64(16), row.GetInt64(17), row.GetInt64(18) is 1);
+        return new Row(row.GetInt64(0), row.GetString(1), row.GetString(2), row.GetString(3), row.Maybe(4), row.GetInt64(5), row.Maybe(6), row.Maybe(7), row.MaybeNumber(8), row.GetInt64(9) is not 0, row.GetInt64(10), row.GetInt64(11), row.GetInt64(12), row.GetInt64(13) is 1, row.GetInt64(14), row.MaybeNumber(15), row.GetInt64(16), row.GetInt64(17), row.GetInt64(18) is 1);
     }
 
     /// <summary>The guests a clause finds. It has the viewer's room as $1 and whether they see all as $2.</summary>
@@ -241,8 +247,8 @@ public sealed partial class Board(Database database, IBells bells) {
             from guests g join rooms r on r.id = g.room left join processes p on p.id = g.process
             where {where} order by {order}
             """, row => {
-                // A subagent without a process of its own is only gone when its session is: whoever started it can still wake it.
-                var state = row.GetString(2) is Person ? isPersonHere.Value ? Guest.Free : Guest.Gone : !isHung(row.Maybe(9)) ? isHung(row.Maybe(10)) ? Guest.Asleep : Guest.Gone : row.GetInt64(7) is 1 ? Guest.Asleep : row.GetInt64(8) is 1 ? Guest.Free : Guest.Working;
+                // A subagent without a process of its own is only gone when its session is: whoever started it can still wake it. Unless it has left.
+                var state = row.GetString(2) is Person ? isPersonHere.Value ? Guest.Free : Guest.Gone : row.GetInt64(7) is HasLeft ? Guest.Gone : !isHung(row.Maybe(9)) ? isHung(row.Maybe(10)) ? Guest.Asleep : Guest.Gone : row.GetInt64(7) is not 0 ? Guest.Asleep : row.GetInt64(8) is 1 ? Guest.Free : Guest.Working;
                 return new Guest(row.Maybe(1), row.GetString(2), row.GetString(3), row.Maybe(4), row.Maybe(5), state, row.GetInt64(6)) {
                     Id = row.GetInt64(0), RoomId = row.GetInt64(15), Session = row.GetString(11), Agent = row.GetString(12), Quiet = state is not Guest.Gone && row.MaybeNumber(13) > 0 ? true : null, Waiting = row.GetInt32(14) is > 0 and var waiting ? waiting : null
                 };

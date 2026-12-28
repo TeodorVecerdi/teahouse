@@ -422,7 +422,7 @@ public sealed partial class Board {
         }
 
         if (away[Guest.Gone].ToList() is { Count: > 0 } gone) {
-            notes.Add($"{Texts.All(gone)} {(gone.Count is 1 ? "has left: the session is" : "have left: their sessions are")} over, and this waits in case they come back. Don't count on it.");
+            notes.Add($"{Texts.All(gone)} {(gone.Count is 1 ? "has" : "have")} left, and this waits in case they come back. Don't count on it.");
         }
 
         if (!isPersons && kind is not "change" && others.Where(static guest => guest.IsHere && guest.Quiet is true).Select(static guest => guest.Name!).ToList() is { Count: > 0 } quiet) {

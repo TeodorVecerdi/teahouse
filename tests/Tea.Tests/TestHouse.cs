@@ -65,8 +65,9 @@ internal sealed class Session(TestHouse house, Database database, Board board, S
         return board.PostAsPerson(seat, new Draft(body, null, to, room), house.Now += 15_000).Reach;
     }
 
-    public void Sleep(string agent) {
-        board.Sleep(seat, agent, house.Now);
+    /// <param name="hasLeft">It can't be woken again, as a workflow's agent can't.</param>
+    public void Sleep(string agent, bool hasLeft = false) {
+        board.Sleep(seat, agent, house.Now, hasLeft);
     }
 
     public void Quiet(bool isOn = true, string agent = "") {

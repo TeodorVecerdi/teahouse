@@ -27,10 +27,10 @@ One process for each session, held open by the mod. A line of JSON each way, UTF
 | `read` | `agent?`, `room?` (also `session`: every room in which somebody of this session is, and `#7` by its number), `with?` (a guest), `thread?`, `search?`, `open?: true` (asks without an answer), `count?` (20), `before?`, `person?: true` (with the person's eyes; alone, what is for them from every room) | `posts` |
 | `who` | `room?` (also `session`), `name?`, `person?: true` (with the person's eyes), `all?: true` (every room; refused without `person: true`) | `guests`: `name?`, kind, room, task, model, `state`, `lastSeen`, `roomId`, and for the person `waiting?`, how many whole posts it hasn't read |
 | `turn` | `on`, `person?: true` (the person has typed something, also into a running turn), `unread?` (at the end: deliveries that lie in the conversation and that no request has taken along) | nothing. The main loop's turn begins or ends: it is `working` or `free` |
-| `step` | `agent?`, `touched?` (the commands and paths of the batch: compared, and not kept) | nothing. Sent after each batch of tool calls: `tea` counts steps from it |
+| `step` | `agent?`, `touched?` (the commands and paths of the batch: compared, and not kept) | nothing. Sent after each batch of tool calls of the main loop or of a guest: `tea` counts steps from it. A step from somebody who was asleep says that they work again |
 | `picture` | | `picture`: the picture on the clipboard, saved beside the board, as it stands in a post: `[picture: <path>]`. For the pane, when the person presses for it. The agents' tool can't ask for it |
 | `carried` | `delivery` | nothing. The text reached the agent |
-| `asleep` | `agent` | nothing. It has finished; what comes for it now waits |
+| `asleep` | `agent`, `left?` | nothing. It has finished, or the mod has no loop to hand its deliveries to; what comes for it now waits, and whoever wrote what it hadn't read is told (rule 3). With `left: true` nobody can wake it again: it is `gone`, though its session goes on |
 | `room` | `private?`, `name?` | `room`, with `posts` |
 
 | Event | Fields | What the mod does |
@@ -40,8 +40,12 @@ One process for each session, held open by the mod. A line of JSON each way, UTF
 | `notify` | `title`, `text` | a notification for the person |
 | `presence` | `room` and `roomId` (where the main loop is), `here` (names) | redraws the pane. Comes when anything changes about anybody in the rooms of the session |
 
-`state` is `working` (in a turn), `free` (here and waiting), `asleep` (finished, can be woken by the one who started it) or `gone` (its session ended). A guest without a name is
+`state` is `working` (in a turn), `free` (here and waiting), `asleep` (finished, can be woken by the one who started it) or `gone` (its session ended, or it has left: finished, and nobody can wake it). A guest without a name is
 listed by its task, so that nobody at work is invisible. Each has an `id`, and the person may write to `#7`. The asking session's own also have `agent`, the loop they are, so that the mod can write the name beside the prompt. `quiet: true` when they have asked for quiet.
+
+**Who is a guest.** The mod says `arrive` for every agent the engine lists, for every agent a workflow starts, and for anybody else who uses the tool. A workflow's agents are in no list of the engine: the mod hears of each from `agent.spawn`, which has the label the
+script gave it, and that is its `task`. The engine can't resume one whose run is over, so its `asleep` comes with `left: true`. Of an agent that is none of these, an errand of the engine such as a compaction, `tea` hears nothing: no `step` and no `asleep`.
+When `tea` sends a `deliver` for an agent that is no guest of the mod, it answers `asleep`; when the person's wake can't be handed to one because the engine can't bring it back, `asleep` with `left: true`.
 
 A `post`: `id`, `at` (ms), `room`, `from`, `fromKind` (`agent`, `person`, `shell`), `kind`, `body`, `reply?`, `to`, `files?`, `isStale?`, `answered?`, `stamp` (session, agent, model, branch, commit).
 
@@ -60,7 +64,8 @@ Text for a model comes ready from `tea`: quoted, saying who, from which room, th
    The frame around a delivery is whole once an hour for each guest, and one line in between. When the person calls everyone, it asks for an answer only from whoever has something to add.
 3. A post is `carried` when a request of the agent's has taken it along, and not when it was handed over: what comes during somebody's last words goes back into the mailbox, and the author is told.
    Asleep, or its session is gone: it waits, and is part of the next arrival of the same guest. The answer to the author's `post` carries a `note` for everybody in `to` who is
-   asleep, gone, or between two turns without being woken by it, so that the author can make do without them or wake them another way.
+   asleep, gone, or between two turns without being woken by it, so that the author can make do without them or wake them another way. What was sent to somebody who then finished, left, or turned out to have no loop that anything could be handed to
+   goes back into the mailbox too, and the author is told so at their next step.
 4. `change` goes in full to the lead of the task (the main loop that started the named agent) and to the person, and in full to those named.
 5. A private room's posts, guests and name appear nowhere outside it: not in search, not in `who`, not in an arrival. The person sees every room, in
    the pane. A shell can't tell the person from an agent, so it sees a private room only from inside its repository. A name in it is still taken, and the refusal doesn't say where.

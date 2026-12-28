@@ -1,6 +1,6 @@
 import type { Register } from 'claude-code'
 
-import { beforeMain, begin, beginAgent, beginMain, endAgent, endMain, mainWorks, MAX_TOUCHED, personSpoke, step } from './carry'
+import { announce, beforeMain, begin, beginAgent, beginMain, endAgent, endMain, mainWorks, MAX_TOUCHED, personSpoke, step, works } from './carry'
 import { isPerson, registerCommand, serveCommand } from './command'
 import { drawTeahouse, prompted } from './pane'
 import { hold, stop, tell } from './serve'
@@ -45,6 +45,12 @@ export const register: Register = (on, options) => {
     return entered
   })
 
+  on('agent.spawn', async ($, e, next) => {
+    const started = await next(e)
+    if (isHere && e.workflow !== undefined && started.deny === undefined && started.agentId !== undefined) announce(started.agentId, e.description, started.model)
+    return started
+  })
+
   on('turn.start', async ($, e, next) => {
     if (isHere) await (e.agentId === undefined ? beginMain($) : beginAgent($, e.agentId, e.text))
     return next(e)
@@ -62,7 +68,8 @@ export const register: Register = (on, options) => {
     if (isHere) step($, e.agent_id)
     const work = e.tool_calls.filter(call => call.tool_name !== TOOL)
     const touched = work.flatMap(call => touchedBy(call.tool_input)).slice(0, 16)
-    if (isHere && work.length > 0) tell($, { do: 'step', ...(e.agent_id === undefined ? {} : { agent: e.agent_id }), ...(touched.length === 0 ? {} : { touched }) })
+    // Only of a guest: the engine's own errands take steps too, and would stand on the board as somebody at work whose end nobody hears.
+    if (isHere && work.length > 0 && (e.agent_id === undefined || works($, e.agent_id, e.agent_type))) tell($, { do: 'step', ...(e.agent_id === undefined ? {} : { agent: e.agent_id }), ...(touched.length === 0 ? {} : { touched }) })
     return next(e)
   })
 

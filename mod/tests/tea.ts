@@ -6,7 +6,7 @@ import type { Answer, Request } from '../types'
 type Heard = Request & { id: number }
 
 /** What stands beneath the mod in a test: a `tea serve` that answers what the test tells it to, and a session around it. */
-export function teahouse(on: On, options: { hasProgram?: boolean; canHold?: boolean; opens?: () => Answer | undefined; session?: string; status?: 'busy' | 'idle'; store?: Record<string, unknown> } = {}) {
+export function teahouse(on: On, options: { hasProgram?: boolean; canHold?: boolean; opens?: () => Answer | undefined; session?: string; status?: 'busy' | 'idle'; store?: Record<string, unknown>; lost?: string[] } = {}) {
   const heard: Heard[] = []
   const answers = new Map<string, (request: Heard) => Answer | undefined>()
   const pieces: { stream: 'stdout'; base64: string }[] = []
@@ -77,8 +77,15 @@ export function teahouse(on: On, options: { hasProgram?: boolean; canHold?: bool
   on('session.info', () => ({ value: { state: { status: options.status ?? 'idle' } } }) as never)
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
-  on('session.send', (_, e) => (sent.push([e.to, e.text]), { isDelivered: true }) as never)
+  on('session.send', (_, e) => {
+    sent.push([e.to, e.text])
+    // As the engine answers for a workflow's agent whose run is over.
+    const isLost = options.lost?.includes(String(e.to)) === true
+    return (isLost ? { isDelivered: false, reason: 'Agent could not be resumed: No transcript found' } : { isDelivered: true }) as never
+  })
   on('agent.list', () => ({ value: agents }) as never)
+  // The engine answers a spawn with the id that the agent's loop will carry. Here the description stands for it.
+  on('agent.spawn', (_, e) => ({ model: 'fable', agentId: e.description }) as never)
   on('turn.start', (_, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('classic.PostToolBatch', () => ({}))

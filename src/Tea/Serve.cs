@@ -250,7 +250,7 @@ internal sealed class Serve(Board board, Bell bell, TextReader input, Stream out
                 board.Carried(request.Number("delivery") ?? throw new Refusal("\"delivery\" is missing."), now);
                 return ok;
             case "asleep":
-                board.Sleep(here, request.Needs("agent"), now);
+                board.Sleep(here, request.Needs("agent"), now, request.Is("left"));
                 return ok;
             default:
                 throw new Refusal($"The board can't \"{name}\".");

@@ -27,6 +27,8 @@ What the engine does, learned from real sessions after the tests were green:
 - The engine keeps the keyboard on the element with the same position, not the same key. The text field stays the first element of the pane, laid out in reverse, or half a sentence of the person's goes to Claude.
 - The shape tag of a stored value changes with its contents, or a reload finds what the old code left.
 - An event may be hooked once for each matcher in a module, and `$` may only be passed to functions declared at the top level or imported.
+- A workflow's agents are in no `$.agent.list()`, `$.session.messages` can't read them, and nothing wakes one whose run is over. Their `turn.start`, `turn.complete` and `classic.PostToolBatch` come like anybody's, and `$.session.append` reaches them. `agent.spawn` has
+  their label and their id, but its answer is here only after the agent's first turn has begun.
 
 What we did wrong ourselves:
 

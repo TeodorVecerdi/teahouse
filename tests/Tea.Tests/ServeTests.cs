@@ -130,6 +130,16 @@ internal sealed class ServeTests {
     }
 
     [Test]
+    public void Whoever_has_left_is_gone_while_the_session_is_here() {
+        var quad = Serve("s1");
+        quad.Ask("""{"do":"arrive","agent":"w","task":"implement:kinds"}""");
+        quad.Ask("""{"do":"name","agent":"w","name":"Wren"}""");
+        Assert.That(quad.Ask("""{"do":"who","name":"Wren"}""").GetProperty("guests")[0].GetProperty("state").GetString(), Is.EqualTo("working"));
+        quad.Ask("""{"do":"asleep","agent":"w","left":true}""");
+        Assert.That(quad.Ask("""{"do":"who","name":"Wren"}""").GetProperty("guests")[0].GetProperty("state").GetString(), Is.EqualTo("gone"));
+    }
+
+    [Test]
     public void One_that_was_killed_holds_nobody_up() {
         var quad = Serve("s1");
         quad.Ask("""{"do":"name","name":"Quad"}""");

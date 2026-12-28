@@ -116,7 +116,10 @@ test('a subagent arrives, falls asleep and arrives again as the same one', async
 test('an errand of the engine is no guest', async ($, on) => {
   const tea = teahouse(on)
   await $.session.start(START)
-  await $.turn.start({ text: 'summarize', turnId: 't1', agentId: 'compaction' })
+  const turn = $.turn.start({ text: 'summarize', turnId: 't1', agentId: 'compaction' })
+  // It could be a workflow's agent whose spawn is answered a moment later. That long, and no longer.
+  await tea.clock.advance(200)
+  await turn
   await $.turn.complete({ ...DONE, turnId: 't1', agentId: 'compaction' })
   await tea.clock.settle()
   expect(tea.heard.map(request => request.do)).toEqual(['open'])
@@ -252,6 +255,7 @@ test('a character cut in two by the pipe is whole again', async ($, on) => {
 
 test('work is a step, and talk alone is not', async ($, on) => {
   const tea = teahouse(on)
+  tea.agents.push({ id: 'a1', description: 'count', model: 'haiku', status: 'running' })
   await $.session.start(START)
   await tea.clock.settle()
   const call = (tool_name: string) => ({ tool_name, tool_input: {}, tool_use_id: 'x' })
@@ -350,7 +354,7 @@ test('a tea that never answers holds a turn for a moment only', async ($, on) =>
 
 test('a tea that dies is started again, with patience', async ($, on) => {
   const tea = teahouse(on)
-  tea.agents.push({ id: 'a1', description: 'count', model: 'haiku' })
+  tea.agents.push({ id: 'a1', description: 'count', model: 'haiku', status: 'running' })
   await $.session.start(START)
   await $.turn.start({ text: 'count', turnId: 't1', agentId: 'a1' })
   expect(tea.starts()).toBe(1)
@@ -402,4 +406,99 @@ test('a tea that dies at once is left alone in the end', async ($, on) => {
   await tea.clock.advance(3_600_000)
   expect(tea.starts()).toBe(6)
   expect(tea.rows()).toEqual([])
+})
+
+// A workflow's agents, as a real session showed them on 28 December 2026: `agent.spawn` answers the id, `turn.start` and `turn.complete` carry it,
+// every batch of tools carries the type, no list has them, their conversation can't be read, and nothing wakes one whose run is over.
+
+const call = (tool_name: string) => ({ tool_name, tool_input: {}, tool_use_id: 'x' })
+
+test("a workflow's agent, which no list has, arrives under its label and has left when it is done", async ($, on) => {
+  const tea = teahouse(on)
+  tea.answer('arrive', () => ({ ok: true, arrival: 'Welcome.' }))
+  on('session.messages', () => ({ value: { deny: 'no conversation of agent implement:kinds in this session' } }) as never)
+  await $.session.start(START)
+  // As in a real session: the turn begins before the spawn is answered here.
+  const turn = $.turn.start({ text: '[Workflow harness] Make the kinds.', turnId: 't1', agentId: 'implement:kinds' })
+  await tea.clock.settle()
+  await $.agent.spawn({ prompt: 'Make the kinds.', description: 'implement:kinds', workflow: { runId: 'wf_1', agentIndex: 1 } } as never)
+  await turn
+  expect(tea.rows()).toEqual(['implement:kinds: Welcome.'])
+  await $.classic.PostToolBatch({ tool_calls: [call('Read')], agent_id: 'implement:kinds', agent_type: 'workflow-subagent' })
+  // What is written to it while it works reaches it, as it reaches any other.
+  tea.say({ event: 'deliver', delivery: 7, agent: 'implement:kinds', text: 'Mind the seam.', wake: false })
+  await tea.clock.settle()
+  expect(tea.rows()).toEqual(['implement:kinds: Welcome.', 'implement:kinds: Mind the seam.'])
+  await $.classic.PostToolBatch({ tool_calls: [call('Edit')], agent_id: 'implement:kinds', agent_type: 'workflow-subagent' })
+  await $.turn.complete({ ...DONE, turnId: 't1', agentId: 'implement:kinds' })
+  await tea.clock.settle()
+  const told = tea.heard.filter(request => request.agent === 'implement:kinds' || request.do === 'carried')
+  expect(told.map(request => [request.do, request.task ?? request.delivery ?? request.left])).toEqual([['arrive', 'implement:kinds'], ['step', undefined], ['carried', 7], ['step', undefined], ['asleep', true]])
+  expect(tea.asked('arrive')[0]?.model).toBe('fable')
+})
+
+test('an agent that is nobody here takes steps that nobody hears of', async ($, on) => {
+  const tea = teahouse(on)
+  await $.session.start(START)
+  await tea.clock.settle()
+  const turn = $.turn.start({ text: 'remember', turnId: 't1', agentId: 'memory' })
+  await tea.clock.advance(200)
+  await turn
+  await $.classic.PostToolBatch({ tool_calls: [call('Read')], agent_id: 'memory', agent_type: 'fork' })
+  await $.turn.complete({ ...DONE, turnId: 't1', agentId: 'memory' })
+  await tea.clock.settle()
+  expect(tea.heard.map(request => request.do)).toEqual(['open'])
+})
+
+test("a workflow's agent that nobody announced is known by its type at its first step", async ($, on) => {
+  const tea = teahouse(on)
+  tea.answer('arrive', () => ({ ok: true, arrival: 'Welcome.' }))
+  await $.session.start(START)
+  await tea.clock.settle()
+  // The mod was loaded in the middle of its run, or the engine started it a second time under another id.
+  await $.classic.PostToolBatch({ tool_calls: [call('Read')], agent_id: 'w2', agent_type: 'workflow-subagent' })
+  await tea.clock.settle()
+  await $.classic.PostToolBatch({ tool_calls: [call('Read')], agent_id: 'w2', agent_type: 'workflow-subagent' })
+  await $.turn.complete({ ...DONE, turnId: 't1', agentId: 'w2' })
+  await tea.clock.settle()
+  expect(tea.rows()).toEqual(['w2: Welcome.'])
+  expect(tea.heard.filter(request => request.agent === 'w2').map(request => [request.do, request.task ?? request.left])).toEqual([['arrive', 'a workflow agent'], ['step', undefined], ['asleep', true]])
+})
+
+test('a delivery for somebody who is no guest here goes back, and one that the engine cannot wake has left', async ($, on) => {
+  const tea = teahouse(on, { lost: ['w1'] })
+  tea.agents.push({ id: 'a1', description: 'count', model: 'haiku' })
+  await $.session.start(START)
+  await $.turn.start({ text: 'count', turnId: 't1', agentId: 'a1' })
+  await $.turn.complete({ ...DONE, turnId: 't1', agentId: 'a1' })
+  await tea.clock.settle()
+  // `tea` takes a stranger for awake: a guest of an earlier load of the mod, or one whose end nobody heard.
+  tea.say({ event: 'deliver', delivery: 1, agent: 'ghost', text: 'Are you there?', wake: false })
+  // One that sleeps has been said to sleep, and nothing is said twice.
+  tea.say({ event: 'deliver', delivery: 2, agent: 'a1', text: 'too late', wake: false })
+  // The person calls one whose run is over.
+  tea.say({ event: 'deliver', delivery: 3, agent: 'w1', text: 'Ada, through the board: wake up', wake: true })
+  await tea.clock.settle()
+  expect(tea.rows()).toEqual([])
+  expect(tea.asked('carried')).toEqual([])
+  expect(tea.asked('asleep').map(({ agent, left }) => [agent, left])).toEqual([['a1', undefined], ['ghost', undefined], ['w1', true]])
+})
+
+test('after a /clear the agents of the conversation that is gone are nobody, and a new tea is not told of one that has ended', async ($, on) => {
+  const tea = teahouse(on)
+  tea.agents.push({ id: 'a1', description: 'count', model: 'haiku', status: 'running' })
+  await $.session.start(START)
+  await $.turn.start({ text: 'count', turnId: 't1', agentId: 'a1' })
+  await tea.clock.settle()
+  // It ended, and nobody heard.
+  tea.agents[0]!.status = 'completed'
+  tea.die(1)
+  await tea.clock.advance(1_100)
+  expect(tea.starts()).toBe(2)
+  expect(tea.asked('arrive').length).toBe(1)
+  tea.become('session-2')
+  await $.turn.start({ text: 'hi', turnId: 't2' })
+  await $.classic.PostToolBatch({ tool_calls: [call('Read')], agent_id: 'a1' })
+  await tea.clock.settle()
+  expect(tea.asked('step')).toEqual([])
 })

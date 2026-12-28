@@ -80,12 +80,12 @@ public sealed partial class Board {
 
         if (seat.Session is not null) {
             Notify(seat, now, events);
-            // Somebody who wants quiet hears the person and a change. Somebody asleep, or whose process is lost, is only sent for by the person.
+            // Somebody who wants quiet hears the person and a change. Somebody asleep, or whose process is lost, is only sent for by the person, and somebody who has left by nobody.
             foreach (var guest in database.All($"""
                 select {RowColumns} from guests g where process = $1 and isAsleep = 0
                     and (waited >= {StepsUntilLines} or iif(quietSince > 0, exists (select 1 from mail m indexed by waiting join posts p on p.id = m.post where m.guest = g.id and m.state < 2 and m.state = 0 and {Passing}),
                         exists (select 1 from mail indexed by waiting where guest = g.id and state < 2 and state = 0) or exists (select 1 from notes where guest = g.id and state < 2 and state = 0 and isUrgent)))
-                    or session = $2 and agent <> '' and (isAsleep = 1 or process is null or process <> $1)
+                    or session = $2 and agent <> '' and isAsleep <> {HasLeft} and (isAsleep = {Sleeps} or process is null or process <> $1)
                     and exists (select 1 from mail m indexed by waiting join posts p on p.id = m.post join guests a on a.id = p.author where m.guest = g.id and m.state < 2 and m.state = 0 and a.kind = 'person')
                 """, ReadRow, seat.Process, seat.Session)) {
                 Judge(guest);
