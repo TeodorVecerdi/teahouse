@@ -113,4 +113,21 @@ internal sealed class GuestTests {
         Assert.That(lead.SayWithNote("Look at the seam.", to: ["review:kinds"]).Post.To, Is.EqualTo(new[] { $"#{id}" }));
         Assert.That(lead.Delivered("b"), Does.Contain("> Look at the seam."));
     }
+
+    [Test]
+    public void An_arrival_says_which_number_one_is_and_who_started_it() {
+        var quad = m_House.Open().Named("Quad");
+        quad.Say("The seam is one quad.", kind: "fact");
+        quad.Arrive("a", "implement:kinds");
+        var id = Unnamed(quad).Single().Id;
+        var arrival = quad.Arrive("b", "review:kinds");
+        var mine = Unnamed(quad).Single(guest => guest.Id != id).Id;
+        Assert.That(arrival, Does.Contain($"- #{id} (no name yet), on: implement:kinds").And.Not.Contain("Somebody without a name"));
+        Assert.That(arrival, Does.Contain($"You are #{mine} here until you pick a name, and Quad started you."));
+        // A lead without a name is a number too, and nobody started a main loop.
+        var nameless = m_House.Open();
+        var lead = nameless.Board.Who(nameless.Seat.Viewer).Single(static guest => guest is { Name: null, Task: null }).Id;
+        Assert.That(nameless.Arrival, Does.Contain("Welcome").And.Not.Contain("started you"));
+        Assert.That(nameless.Arrive("c", "Sweep"), Does.Contain($", and #{lead} started you."));
+    }
 }

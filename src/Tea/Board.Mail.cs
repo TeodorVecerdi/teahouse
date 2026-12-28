@@ -250,7 +250,9 @@ public sealed partial class Board {
         lines.RemoveAll(line => asks.Exists(post => post.Id == line.Id) || facts.Exists(post => post.Id == line.Id));
         var (waiting, _) = Waiting(guest, int.MaxValue);
         var notes = Notes(guest);
-        var arrival = new Arrival(guest.Name, before is not null, database.Text("select name from guests where kind = 'person'"), FindRoom(guest.Room), here, waiting, [.. notes.Select(static note => note.Text)], asks, facts, lobby, lines, more, now);
+        // Whoever started a subagent is the one it has most to say to, and without a name of its own it is known by its number.
+        var lead = guest.Agent is "" ? null : Find(guest.Session, "") is { } starter ? starter.Name ?? $"#{starter.Id}" : null;
+        var arrival = new Arrival(guest.Name, before is not null, database.Text("select name from guests where kind = 'person'"), FindRoom(guest.Room), here, waiting, [.. notes.Select(static note => note.Text)], asks, facts, lobby, lines, more, now) { Number = guest.Id, Lead = lead };
         var text = arrival.Write(out var taken);
         // What didn't fit follows at once, whole.
         var delivery = Hand(guest, waiting[..taken], lines, notes, now);

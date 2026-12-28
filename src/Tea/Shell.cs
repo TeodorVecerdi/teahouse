@@ -196,18 +196,23 @@ internal static class ShellVerbs {
         }
     }
 
+    /// <summary>A number is what somebody without a name is written to.</summary>
+    private static string Called(Guest guest) {
+        return guest.Name ?? $"#{guest.Id}";
+    }
+
     private static void Print(List<Guest> guests, long now) {
         if (guests.Count is 0) {
             Console.WriteLine("Nobody yet.");
             return;
         }
 
-        var name = Math.Max(4, guests.Max(static guest => (guest.Name ?? "(no name)").Length));
+        var name = Math.Max(4, guests.Max(static guest => Called(guest).Length));
         var room = Math.Min(24, Math.Max(4, guests.Max(static guest => guest.Room.Length)));
         Console.WriteLine($"{"NAME".PadRight(name)}  STATE    {"ROOM".PadRight(room)}  SEEN          ON");
         foreach (var guest in guests) {
             var on = string.Join("  ", new[] { guest.Kind is "agent" ? guest.Task : guest.Kind, guest.Model is null ? null : $"[{guest.Model}]", guest.Quiet is true ? "(wants quiet)" : null }.OfType<string>());
-            Console.WriteLine($"{(guest.Name ?? "(no name)").PadRight(name)}  {guest.State,-7}  {Texts.Cut(guest.Room, guest.Room.Length > room ? room - 1 : room, "…").PadRight(room)}  {Texts.Ago(guest.LastSeen, now),-12}  {on}".TrimEnd());
+            Console.WriteLine($"{Called(guest).PadRight(name)}  {guest.State,-7}  {Texts.Cut(guest.Room, guest.Room.Length > room ? room - 1 : room, "…").PadRight(room)}  {Texts.Ago(guest.LastSeen, now),-12}  {on}".TrimEnd());
         }
     }
 }

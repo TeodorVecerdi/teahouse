@@ -143,7 +143,8 @@ internal sealed class ServeTests {
     public void A_shell_lists_somebody_without_a_name_while_they_work_and_not_after() {
         var quad = Serve("s1", "cellar");
         quad.Ask("""{"do":"arrive","agent":"x","task":"review:kinds"}""");
-        Assert.That(Shell("cellar", "who").Output, Does.Contain("review:kinds"));
+        var number = quad.Ask("""{"do":"who"}""").GetProperty("guests").EnumerateArray().Single(static guest => guest.TryGetProperty("task", out var task) && task.GetString() is "review:kinds").GetProperty("id").GetInt64();
+        Assert.That(Shell("cellar", "who").Output, Does.Contain($"#{number} ").And.Contain("review:kinds").And.Not.Contain("(no name)"));
         quad.Ask("""{"do":"asleep","agent":"x"}""");
         Assert.That(Shell("cellar", "who").Output, Does.Not.Contain("review:kinds"));
     }
