@@ -12,6 +12,7 @@
 - Somebody at work who hasn't been heard from for a quarter of an hour is listed with since when, in the pane and in `who`.
 - A name is for good once the board carries it: a post of its guest's, a post written to them, or one that names them. A name that nothing carries is kept while its guest can come back (a week after its session for a subagent, as long as the engine keeps a session's record for a
   session, not at all for a workflow's agent that has finished), and then goes to whoever asks for it. A refusal says whether a name is taken for good or when it comes free.
+- A name's tape fills its cells from top to bottom for everybody. Two of the four ways to cut its ends were half blocks, which read as a box with two corners cut off.
 - After a `/clear` the agents of the conversation that is gone are no longer guests of the new one, and a `tea` that is started again isn't told of an agent that has ended meanwhile.
 
 ## 0.1.0

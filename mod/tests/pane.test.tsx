@@ -346,9 +346,9 @@ test('quiet has a sign of its own among the guests and in who', async ($, on) =>
   await tea.clock.settle()
   const ui = await $.ui.mount({ ...PANE(), surface: 'terminal' })
   const words = async () => wordsOf(await ui.drawn()).replace(/\n/g, '')
-  expect(await words()).toContain('⊖▀Caddy▀◐▀Porter▀')
+  expect(await words()).toContain('⊖ Caddy ◐ Porter ')
   await ui.press(tab('who'))
-  expect(await words()).toContain('⊖▀Caddy▀')
+  expect(await words()).toContain('⊖ Caddy ')
   expect(await words()).toContain('⊖ quiet')
   await ui.unmount()
 })
@@ -357,7 +357,7 @@ test('a tape is as wide for every guest, and whole off the terminal', async ($, 
   const tea = house(on, { guests: [guest('Hearsay', 'free'), guest('Kettle', 'free'), guest('Chod', 'free'), guest('Quad', 'free')] })
   await $.session.start(START)
   await tea.clock.settle()
-  for (const [surface, row] of [['terminal', '●▄Hearsay▄●▐Kettle▌● Chod ●▀Quad▀'], ['desktop', '● Hearsay ● Kettle ● Chod ● Quad ']] as const) {
+  for (const [surface, row] of [['terminal', '● Hearsay ●▐Kettle▌● Chod ● Quad '], ['desktop', '● Hearsay ● Kettle ● Chod ● Quad ']] as const) {
     const ui = await $.ui.mount({ ...PANE(), surface })
     expect(wordsOf(await ui.drawn()).replace(/\n/g, '')).toContain(row)
     await ui.unmount()
