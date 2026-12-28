@@ -156,8 +156,7 @@ The harder halves with Haiku, `board` and `both` together. A post "arrived" when
   one of them would have been dropped without a word. The pretend engine under the mod's tests listed every agent a test started. A few small real runs (a probe mod that writes down which events come, `claude -p` with one workflow of one agent) showed what the engine does.
 - **The order of two lines in a probe's log is not the order in which a mod hears them.** `agent.spawn` seemed to be answered before the agent's first turn. With the real mod the turn came first, the label was missing, and the agent was welcomed at its first step instead.
   The first turn of an agent that no list has now waits 150 ms for the answer.
-- **Every trial session left the person's settings out, and with them the days for which their old sessions are kept.** Claude Code deletes older transcripts when a session starts, 30 days by default, and Teodor keeps ten years. Nothing was found missing, and nothing
-  says what such a session sweeps with. Every session started from here is now given the days of its machine.
+- **Every trial session left the person's settings out, and with them the days for which their old sessions are kept.** Claude Code deletes older transcripts when a session starts, 30 days by default, and Teodor keeps ten years. Nothing was missing, and `research/sweep.py` showed why: a session that isn't told the days sweeps nothing at all, on 2.1.358. No document says so, so every session started from here is given the days of its machine all the same.
 
 ## Again
 

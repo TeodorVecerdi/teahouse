@@ -3,10 +3,11 @@
     python trials/retention.py      the days, where they are from, and what to add to a `claude` command of your own
 
 When a session starts, Claude Code deletes transcripts that are older than `cleanupPeriodDays`: 30 days, unless a settings file says otherwise. The
-trials start theirs with `--setting-sources project`, which leaves the person's own settings unread, and the documentation doesn't say whether such
-a session then sweeps with the 30 days or not at all. So every session that anything in this repository starts is given the days of the machine it
-runs on, with `--settings`, which stands above the settings files. Where those days can't be had, it is given ten years: a trial must never be
-what deletes somebody's history. This file is the one place that knows any of it.
+trials start theirs with `--setting-sources project`, which leaves the person's own settings unread. The documentation doesn't say what such a
+session sweeps with. Tried on Claude Code 2.1.358 (research/sweep.py, in folders of its own): it sweeps nothing at all, and with days in `--settings`
+it sweeps by those. So every session that anything in this repository starts is given the days of the machine it runs on, in `--settings`: what
+it clears away is then what the person's own sessions would, whatever a later Claude Code does with a session that isn't told. Where those days
+can't be had, it is given ten years: a trial must never be what deletes somebody's history. This file is the one place that knows any of it.
 """
 import json, os, pathlib, sys
 

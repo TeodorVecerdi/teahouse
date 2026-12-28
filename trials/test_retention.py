@@ -72,8 +72,12 @@ class Sessions(unittest.TestCase):
 
     def test_every_script_that_starts_claude_hands_the_days_on(self):
         starters = [path for folder in ("trials", "research") for path in (HERE.parent / folder).glob("*.py") if re.search(r'which\("claude"\)', path.read_text(encoding="utf-8")) and path.name != "test_retention.py"]
-        self.assertEqual(sorted(path.name for path in starters), ["fair.py", "lib.py", "see.py", "trial.py", "weigh.py"])
-        for path in starters:
+        self.assertEqual(sorted(path.name for path in starters), ["fair.py", "lib.py", "see.py", "sweep.py", "trial.py", "weigh.py"])
+        # sweep.py is what tries the days out. It hands on its own, and only ever starts a session in a folder that it made.
+        own = next(path for path in starters if path.name == "sweep.py").read_text(encoding="utf-8")
+        self.assertIn('"CLAUDE_CONFIG_DIR": str(config)', own)
+        self.assertIn("Not started:", own)
+        for path in (path for path in starters if path.name != "sweep.py"):
             self.assertTrue(re.search(r"retention\.(flags|days)\(", path.read_text(encoding="utf-8")), f"{path.name} starts a session and doesn't say for how long things are kept")
 
     def test_the_scripts_that_run_when_they_are_read(self):

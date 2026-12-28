@@ -27,8 +27,8 @@ What the engine does, learned from real sessions after the tests were green:
 - The engine keeps the keyboard on the element with the same position, not the same key. The text field stays the first element of the pane, laid out in reverse, or half a sentence of the person's goes to Claude.
 - The shape tag of a stored value changes with its contents, or a reload finds what the old code left.
 - An event may be hooked once for each matcher in a module, and `$` may only be passed to functions declared at the top level or imported.
-- A session started with `--setting-sources project` doesn't read the person's `cleanupPeriodDays`, and when a session starts it deletes transcripts older than that. Nothing says what such a session sweeps with. `trials/retention.py` gives every session started from here the
-  days of its machine, and no script starts `claude` without it.
+- A session started with `--setting-sources project` doesn't read the person's `cleanupPeriodDays`, and when a session starts it deletes transcripts older than that. On 2.1.358 such a session sweeps nothing, and with days in `--settings` it sweeps by those, about seven seconds after it starts, by the dates of the files, and whether or not it reaches a model
+  (`research/sweep.py`). `trials/retention.py` gives every session started from here the days of its machine, and no script starts `claude` without it or outside a folder of its own.
 - A workflow's agents are in no `$.agent.list()`, `$.session.messages` can't read them, and nothing wakes one whose run is over. Their `turn.start`, `turn.complete` and `classic.PostToolBatch` come like anybody's, and `$.session.append` reaches them. `agent.spawn` has
   their label and their id, but its answer is here only after the agent's first turn has begun.
 
